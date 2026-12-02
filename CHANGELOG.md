@@ -12,6 +12,9 @@ CLI; see [docs/manifest.md](docs/manifest.md).
 
 ### Added
 
+- `agentpack init --description TEXT` records the plugin description at creation
+  time for generated packages and local catalogs. Omitting it retains the
+  existing placeholder; existing manifests are not overwritten.
 - `agentpack pack import DIRECTORY` for complete portable packs containing
   skills, MCP JSON definitions, runtime/config payloads, and `${packageRoot}`
   commands. Generated target artifacts carry the payload and resolve the

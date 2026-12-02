@@ -138,6 +138,10 @@ def init(
         str,
         typer.Option("--author-name", help="Initial metadata.authors[0].name value."),
     ] = scaffold.DEFAULT_AUTHOR_NAME,
+    description: Annotated[
+        str,
+        typer.Option("--description", help="Initial metadata.description for generated plugins."),
+    ] = scaffold.DEFAULT_DESCRIPTION,
     example: Annotated[
         bool,
         typer.Option("--example", help="Also scaffold an example skill and MCP server."),
@@ -155,6 +159,7 @@ def init(
         version=package_version,
         display_name=display_name,
         author_name=author_name,
+        description=description,
     )
     if not created:
         typer.secho(

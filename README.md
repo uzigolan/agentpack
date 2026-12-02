@@ -401,7 +401,7 @@ Open `artifacts/<name>/dist/packages/INSTALL.md` after every package command
 ### Useful commands
 
 ```powershell
-agentpack init -n NAME --display-name "DISPLAY NAME" --version X.Y.Z --author-name "AUTHOR NAME"
+agentpack init -n NAME --display-name "DISPLAY NAME" --version X.Y.Z --author-name "AUTHOR NAME" --description "What this plugin provides."
 agentpack version set X.Y.Z -n NAME
 agentpack agent import DIRECTORY -n NAME
 agentpack skill import PATH -n NAME

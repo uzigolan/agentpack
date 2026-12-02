@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from agentpack import API_VERSION
 from agentpack.core.fsutil import write_text
 
 DEFAULT_AUTHOR_NAME = "Uzi Golan"
+DEFAULT_DESCRIPTION = "Describe what this package gives an AI agent."
 
 MANIFEST = """apiVersion: {api}
 kind: AgentPackage
@@ -16,7 +18,7 @@ metadata:
   name: {name}
   displayName: {title}
   version: {version}
-  description: Describe what this package gives an AI agent.
+  description: {description}
   license: Apache-2.0
   authors:
     - name: {author_name}
@@ -107,7 +109,7 @@ metadata:
   name: {name}
   displayName: {title}
   version: {version}
-  description: Describe what this package gives an AI agent.
+  description: {description}
   license: Apache-2.0
   authors:
     - name: {author_name}
@@ -175,6 +177,7 @@ def init_project(
     version: str = "0.1.0",
     display_name: str | None = None,
     author_name: str = DEFAULT_AUTHOR_NAME,
+    description: str = DEFAULT_DESCRIPTION,
 ) -> list[str]:
     directory.mkdir(parents=True, exist_ok=True)
     title = display_name or name.replace("-", " ").replace("_", " ").title()
@@ -188,6 +191,7 @@ def init_project(
         output=output,
         version=version,
         author_name=author_name,
+        description=json.dumps(description),
         ),
         ".gitignore": GITIGNORE.format(output=output),
         "README.md": README.format(

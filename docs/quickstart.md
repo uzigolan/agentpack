@@ -7,11 +7,14 @@ packages anywhere else.
 ## 1. Create a package
 
 ```powershell
-agentpack init -n my-agent --display-name "My Agent" --version 1.0.0 --author-name "Keanu Reeves"
+agentpack init -n my-agent --display-name "My Agent" --version 1.0.0 --author-name "Keanu Reeves" --description "Skills and MCP tools for my team."
 ```
 
 `--display-name` sets the package's friendly title, `--version` its initial
-version, and `--author-name` the author recorded in its manifest. For a
+version, `--author-name` the author recorded in its manifest, and `--description`
+the plugin description used in generated packages and local catalogs.
+If omitted, the description remains a placeholder to edit before packaging.
+`init` does not overwrite an existing manifest. For a
 Claude Desktop MCP extension label, set the MCP server's `--display-name`
 with `agentpack mcp add` or `agentpack mcp update`.
 

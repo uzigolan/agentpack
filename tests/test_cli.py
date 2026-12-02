@@ -4,6 +4,8 @@ import json
 import zipfile
 from pathlib import Path
 
+import pytest
+import yaml
 from typer.testing import CliRunner
 
 from agentpack.cli import app
@@ -120,6 +122,9 @@ def test_init_sets_default_and_custom_author(tmp_path: Path):
     default_manifest = (default_project / "agentpack.yaml").read_text()
     assert "- name: Uzi Golan" in default_manifest
     assert "- copilot-cli" in default_manifest
+    assert yaml.safe_load(default_manifest)["metadata"]["description"] == (
+        "Describe what this package gives an AI agent."
+    )
 
     custom_project = tmp_path / "custom-author"
     result = runner.invoke(
@@ -135,6 +140,36 @@ def test_init_sets_default_and_custom_author(tmp_path: Path):
     )
     assert result.exit_code == 0, result.output
     assert "- name: RADVIEW" in (custom_project / "agentpack.yaml").read_text()
+
+
+@pytest.mark.parametrize("example", [False, True])
+def test_init_description_is_preserved_in_plugin_packages(tmp_path: Path, example: bool):
+    project = tmp_path / "described"
+    description = 'RAD: "device" skills # tools\nConnected through the hub MCP.'
+    args = ["init", str(project), "--name", "rad-agent-toolkit", "--description", description]
+    if example:
+        args.append("--example")
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert yaml.safe_load((project / "agentpack.yaml").read_text())["metadata"]["description"] == (
+        description
+    )
+    result = runner.invoke(
+        app, ["package", "-p", str(project), "-t", "claude-code", "-t", "copilot", "-t", "codex"]
+    )
+    assert result.exit_code == 0, result.output
+    for relative in (
+        "claude-code/rad-agent-toolkit/.claude-plugin/plugin.json",
+        "copilot/plugin.json",
+        "codex/plugins/rad-agent-toolkit/.codex-plugin/plugin.json",
+    ):
+        manifest = project / "dist" / "build" / Path(relative)
+        assert json.loads(manifest.read_text())["description"] == description
+    result = runner.invoke(app, ["init", str(project), "--description", "Replacement"])
+    assert result.exit_code == 0, result.output
+    assert yaml.safe_load((project / "agentpack.yaml").read_text())["metadata"]["description"] == (
+        description
+    )
 
 
 def test_pack_import_copies_portable_runtime_skills_and_mcp(tmp_path: Path):
