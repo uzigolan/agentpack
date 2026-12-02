@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agentpack.adapters.base import TargetAdapter
+from agentpack.adapters.base import TargetAdapter, environment_setup_steps, input_env_name
 from agentpack.core.fsutil import write_json, write_text
 from agentpack.models.package import (
     AgentPackage,
@@ -63,10 +63,10 @@ def build_mcp_json(adapter: TargetAdapter, package: AgentPackage) -> dict:
                     value = (
                         f"Bearer {embedded_bearer_token}"
                         if embedded_bearer_token
-                        else f"Bearer {_value_ref(server, key, var, inputs)}"
+                        else f"Bearer {_value_ref(server, key, var, inputs, adapter.name)}"
                     )
                 else:
-                    value = _value_ref(server, key, var, inputs)
+                    value = _value_ref(server, key, var, inputs, adapter.name)
                 headers[key] = value
             if headers:
                 entry["headers"] = headers
@@ -90,7 +90,7 @@ def build_mcp_json(adapter: TargetAdapter, package: AgentPackage) -> dict:
         env = adapter.mcp_env_literals(server)
         for key, var in sorted(server.environment.items()):
             if var.source.value == "user":
-                env[key] = _value_ref(server, key, var, inputs)
+                env[key] = _value_ref(server, key, var, inputs, adapter.name, header=False)
         if env:
             entry["env"] = env
         servers[server.name] = entry
@@ -102,7 +102,14 @@ def build_mcp_json(adapter: TargetAdapter, package: AgentPackage) -> dict:
     return config
 
 
-def _value_ref(server: MCPServer, key: str, var: EnvVar, inputs: list[dict]) -> str:
+def _value_ref(
+    server: MCPServer, key: str, var: EnvVar, inputs: list[dict],
+    target: str = "copilot", *, header: bool = True,
+) -> str:
+    if target == "copilot-cli":
+        if var.source.value == "literal":
+            return var.value or ""
+        return f"${{{input_env_name(server.name, key, header=header)}}}"
     ident = input_id(server.name, key)
     if not any(i["id"] == ident for i in inputs):
         is_bearer_token = key.lower() == "authorization" and var.secret
@@ -330,4 +337,5 @@ class CopilotCLIAdapter(CopilotPluginAdapter):
             "To test a different extracted folder without changing the default plugin profile, "
             "set `COPILOT_HOME` to a separate directory before installing. Use a separate "
             "terminal/profile and unset `COPILOT_HOME` to return to the default profile.",
+            *environment_setup_steps(self.environment_names(package)),
         ]

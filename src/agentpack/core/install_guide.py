@@ -97,8 +97,9 @@ def render(
         "",
         "## Required values",
         "",
-        "These are never embedded in any artifact. Supply them during or after "
-        "install, depending on the client.",
+        "Supply user-declared values during or after install, depending on the client. "
+        "Private Copilot/Codex builds can embed imported credentials or explicit tokens; "
+        "do not share those packages.",
         "",
     ]
     reference = built[0][0] if built else None

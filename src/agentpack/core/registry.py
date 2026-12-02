@@ -11,7 +11,8 @@ from importlib import import_module
 from importlib.metadata import entry_points
 from typing import TYPE_CHECKING
 
-from agentpack.adapters.base import TargetAdapter
+from agentpack.adapters.base import TargetAdapter, environment_setup_steps
+from agentpack.adapters.claude_code import configuration_steps
 from agentpack.core.fsutil import write_text
 from agentpack.models.package import ArchiveSpec
 
@@ -54,6 +55,9 @@ class _PlatformAdapter(TargetAdapter):
     def validate(self, package: AgentPackage):
         return self._base.validate(package)
 
+    def user_input_rows(self, package: AgentPackage):
+        return self._base.user_input_rows(package)
+
     def install_steps(self, package: AgentPackage):
         if self._base.name == "claude-code":
             plugin = package.metadata.name
@@ -85,8 +89,9 @@ class _PlatformAdapter(TargetAdapter):
                 "Start a new session after updating so Claude Code reloads the plugin and "
                 "reconnects "
                 "to its MCP server.",
+                *configuration_steps(package),
             ]
-            if self._runtime == "linux-x86_64":
+            if self._runtime == "linux-x86_64" and package.portable_payload:
                 steps[5:5] = [
                     f"chmod +x <marketplace-directory>/{plugin}/"
                     "runtime/linux-x86_64/rad-mcp-runtime",
@@ -138,20 +143,26 @@ class _PlatformAdapter(TargetAdapter):
                 "Install and verify it with `copilot plugin install <absolute path to the test "
                 "plugin folder>`, then run `copilot` and `copilot plugin list` in that terminal. "
                 "Close that terminal or unset `COPILOT_HOME` to return to the default profile.",
+                *environment_setup_steps(self._base.environment_names(package), shell),
             ]
         if self._base.name == "codex":
             plugin = package.metadata.name.lower().replace("_", "-").replace(".", "-")
+            shell = "bash" if self._runtime == "linux-x86_64" else "powershell"
             return [
-                "Use the Codex command line to replace an older plugin, then install and verify this one:",
+                "Use the Codex command line to replace an older plugin, "
+                "then install and verify this one:",
                 "",
-                "```bash",
+                f"```{shell}",
+                'codex plugin marketplace add "<absolute path to extracted package folder>"',
                 "codex plugin list",
                 "codex plugin remove <old-plugin>@<old-marketplace>",
                 f"codex plugin add {plugin}@{plugin}-marketplace",
                 "codex plugin list",
                 "```",
                 "",
-                "Run the removal command only when replacing an older plugin, then start a new Codex session.",
+                "Run the removal command only when replacing an older plugin, "
+                "then start a new Codex session.",
+                *environment_setup_steps(self._base.environment_names(package), shell),
             ]
         return self._base.install_steps(package)
 

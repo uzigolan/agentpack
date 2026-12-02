@@ -88,8 +88,21 @@ dist/build/claude-code/
 └── .claude-plugin/marketplace.json
 ```
 
-There is no install-time secret prompt, so `source: user` values become `<KEY>`
-placeholders and are listed in the generated README.
+Claude Code packages declare `userConfig` for user-supplied values and secrets,
+including imported literal secrets. MCP settings reference
+`${user_config.<server>_<key>}`; secret Authorization headers add `Bearer `
+automatically. After installation, run `/plugin configure <pkg>@<pkg>-marketplace`
+inside Claude Code and restart it. Sensitive values use the platform's secure
+credential store. A Claude Code version supporting `userConfig` is required.
+
+Copilot IDE packages retain their `inputs` prompts. Copilot CLI packages use
+environment references instead: Authorization uses `<SERVER>_TOKEN`, other
+headers use `<SERVER>_<HEADER>`, and stdio environment inputs retain their names.
+Codex uses `bearer_token_env_var` for Authorization and preserves other header
+environment references. Generated instructions include PowerShell user-level
+environment setup and Bash session exports, including all required values.
+Imported literal credentials and explicit token-embedding options remain
+supported for private Copilot/Codex builds; never publish those packages.
 
 ## copilot-vscode
 

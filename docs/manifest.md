@@ -74,7 +74,7 @@ targetRaw:                          # escape hatch; use sparingly
 |---|---|---|
 | `apiVersion` | yes | Mismatch is a warning (`AP1001`), not a failure |
 | `kind` | no | Must be `AgentPackage` if present |
-| `metadata.name` | yes | Used for artifact and bundle names |
+| `metadata.name` | yes | Stable plugin identity, preferably lowercase kebab-case. Keep versions, endpoints and transport variants out of it; workspace folder names may still identify build variants. |
 | `metadata.version` | no | Defaults to `0.1.0`; propagated to every target that supports versions |
 | `targets` | no | Default set built when `--target` is omitted |
 | `include` | no | Paths to other AgentPack projects (see below) |
@@ -82,6 +82,16 @@ targetRaw:                          # escape hatch; use sparingly
 | `build.knowledge` | no | `served` (default) or `bundled`. Overridable at build time with `--knowledge` |
 | `build.output` | no | Folder every generated artifact goes into; defaults to `dist`. Set it with `agentpack init -o <folder>`, or override one run with `agentpack build -o <folder>`. Resolved relative to the manifest. |
 | `compatibility.unsupportedFeaturePolicy` | no | `error` promotes compatibility warnings to failures |
+
+Keep the same `metadata.name` across releases and update `metadata.version`.
+Renaming a plugin changes its installed identity and skill namespace: uninstall
+the old identity before installing the renamed package. Builds with the same
+identity but different endpoints are alternatives, not plugins to enable together.
+Use separate client profiles when testing variants.
+
+Standalone packages and their one-plugin local marketplaces remain the default.
+Upload them to your hub as before; adding selected plugin directories to a
+shared Gitea marketplace is a separate publishing step.
 
 ## Skills
 

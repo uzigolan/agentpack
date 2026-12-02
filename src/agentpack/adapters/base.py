@@ -6,6 +6,7 @@ the normalized model, and must never execute anything.
 
 from __future__ import annotations
 
+import re
 import zipfile
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -22,6 +23,48 @@ from agentpack.models.package import (
     Skill,
     TargetCapabilities,
 )
+
+
+def input_env_name(server: str, key: str, *, header: bool = False) -> str:
+    if not header:
+        return key
+    suffix = "TOKEN" if key.lower() == "authorization" else key
+    return re.sub(r"[^A-Za-z0-9_]", "_", f"{server}_{suffix}").upper()
+
+
+def environment_setup_steps(names: list[str], shell: str | None = None) -> list[str]:
+    names = list(dict.fromkeys(names))
+    if not names:
+        return []
+    lines = [
+        "",
+        "Set the required environment values before starting the client. For Authorization, "
+        "enter only the token, without `Bearer`. Never put real tokens in shared packages.",
+        "",
+    ]
+    if shell in (None, "powershell"):
+        lines += [
+            "Windows (PowerShell):",
+            "```powershell",
+            *(
+                f"[Environment]::SetEnvironmentVariable('{name}', '<value>', 'User')"
+                for name in names
+            ),
+            "```",
+            "Open a new terminal and restart the client to load the saved values.",
+            "",
+        ]
+    if shell in (None, "bash"):
+        lines += [
+            "Linux (Bash):",
+            "```bash",
+            *(f"export {name}='<value>'" for name in names),
+            "```",
+            "Start the client from this same terminal. These exports last only for this session; "
+            "use your environment's secret-management mechanism for persistent credentials.",
+            "",
+        ]
+    return lines
 
 
 class TargetAdapter(ABC):
@@ -109,6 +152,24 @@ class TargetAdapter(ABC):
             for key, var in sorted(server.user_inputs().items())
         ]
 
+    def environment_names(self, package: AgentPackage) -> list[str]:
+        options_target = "copilot" if self.name == "copilot-cli" else self.name
+        embedded = package.options_for(options_target).get("_embedded_bearer_token")
+        return [
+            input_env_name(server.name, key, header=header)
+            for server in package.mcp_servers
+            for header, values in ((False, server.environment), (True, server.headers))
+            for key, var in values.items()
+            if (
+                var.source.value == "user"
+                or (
+                    self.name == "codex" and header and var.secret
+                    and key.lower() != "authorization"
+                )
+            )
+            and not (header and key.lower() == "authorization" and embedded)
+        ]
+
     def placeholder(self, key: str, var: EnvVar) -> str:
         """Value written when the target cannot prompt the user.
 
@@ -123,7 +184,12 @@ class TargetAdapter(ABC):
     def required_values_table(self, package: AgentPackage) -> list[str]:
         inputs = self.user_input_rows(package)
         if not inputs:
-            return ["None."]
+            return [
+                "No user-supplied declarations.",
+                "",
+                "Private Copilot/Codex builds can embed imported credentials or explicit tokens. "
+                "Do not share a package containing embedded credentials.",
+            ]
         return [
             "| Server | Key | Secret | Required | Description |",
             "|---|---|---|---|---|",
@@ -133,8 +199,8 @@ class TargetAdapter(ABC):
                 for srv, key, var in inputs
             ),
             "",
-            "Secrets are never embedded in this package. Supply them during or "
-            "after install.",
+            "Supply user-declared values during or after install. Private Copilot/Codex builds "
+            "can embed imported credentials or explicit tokens; do not share those packages.",
         ]
 
     def readme(self, package: AgentPackage) -> str:

@@ -72,7 +72,15 @@ lists the exact generated filenames and installation instructions.
 | Client | Install the generated package |
 |---|---|
 | Claude Desktop | Upload the `.plugin` in **Settings → Manage plugins → Add → Upload plugin**. Install each `.mcpb` in **Settings → Extensions → Install extension**. For HTTP MCPs, enter the endpoint and requested token/header values; AgentPack installs its bridge under `%LOCALAPPDATA%\AgentPack\bridge` automatically. |
-| Claude Code | Add the extracted package as a local marketplace, then install its plugin. |
+| Claude Code | Add the extracted package as a local marketplace, then install its plugin. Run `/plugin configure <plugin>@<plugin>-marketplace` inside Claude Code for requested values, then restart it. |
 | GitHub Copilot | Extract the Copilot ZIP. Open Copilot **Settings → Plugins → + Install Plugin from Source**, then choose the extracted folder and click **Install** on its row. Run **Developer: Reload Window** from `Ctrl+Shift+P`; the plugin then loads its skills and MCP configuration. |
-| Codex | Extract the Codex marketplace ZIP. Open Codex **Settings → Codex Settings → Plugins → Add → + Add a marketplace**, then install the listed plugin. Adding a marketplace alone does not switch plugins. Use `codex plugin add <plugin>@<marketplace>`; if an old plugin provides the same MCP, first run `codex plugin remove <old-plugin>@<old-marketplace>`. For a bearer-token HTTP MCP, set the Windows user environment variable named in generated `INSTALL.md`, then reopen Codex and start a new chat. |
+| Codex | Extract the Codex marketplace ZIP. Open Codex **Settings → Codex Settings → Plugins → Add → + Add a marketplace**, then install the listed plugin. Adding a marketplace alone does not switch plugins. Use `codex plugin add <plugin>@<marketplace>`; if an old plugin provides the same MCP, first run `codex plugin remove <old-plugin>@<old-marketplace>`. Set the required environment values from the generated instructions, then reopen Codex and start a new chat. |
 | Universal | Keep as an interchange/archive package; clients do not install it directly. |
+
+For Copilot CLI and Codex, follow the environment-variable names and shell
+commands in the generated README: Windows saves user-level values with
+PowerShell; Linux exports them in the terminal used to start the client.
+Use only the token, without `Bearer`, for Authorization.
+Packages built with embedded credentials are private; do not upload them to
+a shared marketplace. AgentPack still generates standalone packages, not a
+shared marketplace or an automatic Gitea push.

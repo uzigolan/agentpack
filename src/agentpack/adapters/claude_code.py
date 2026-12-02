@@ -12,19 +12,49 @@ Encoded facts:
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 
 from agentpack.adapters.base import TargetAdapter
+from agentpack.core.diagnostics import AP1001, AgentPackError
 from agentpack.core.fsutil import write_json, write_text
 from agentpack.models.package import (
     AgentPackage,
     ArchiveSpec,
     ArtifactType,
     BuildResult,
+    EnvVar,
     MCPServer,
     Support,
     TargetCapabilities,
 )
+
+
+def user_config_key(server: str, key: str) -> str:
+    ident = re.sub(r"[^A-Za-z0-9_]", "_", f"{server}_{key}").lower()
+    return f"input_{ident}" if ident[0].isdigit() else ident
+
+
+def configuration_steps(package: AgentPackage) -> list[str]:
+    if not any(
+        var.source.value == "user" or var.secret
+        for server in package.mcp_servers
+        for var in [*server.environment.values(), *server.headers.values()]
+    ):
+        return []
+    name = package.metadata.name
+    return [
+        "",
+        "Open Claude Code after installation and configure the plugin:",
+        "",
+        "```text",
+        f"/plugin configure {name}@{name}-marketplace",
+        "```",
+        "For Authorization, enter only the token, without `Bearer`. Sensitive values use "
+        "the platform's secure credential store, not the plugin files. Restart Claude Code "
+        "after configuring. This requires a Claude Code version supporting `userConfig`.",
+    ]
 
 
 def mcp_server_entry(
@@ -34,13 +64,21 @@ def mcp_server_entry(
     package_root: str = "${CLAUDE_PLUGIN_ROOT}",
 ) -> dict:
     """`mcpServers` value in Claude's JSON dialect."""
+    def value_ref(key: str, var: EnvVar) -> str:
+        if adapter.name == "claude-code" and (var.source.value == "user" or var.secret):
+            value = f"${{user_config.{user_config_key(server.name, key)}}}"
+            if key.lower() == "authorization" and var.secret:
+                return f"Bearer {value}"
+            return value
+        return adapter.placeholder(key, var)
+
     env = adapter.mcp_env_literals(server)
-    env.update({k: adapter.placeholder(k, v) for k, v in sorted(server.user_inputs().items())
-                if k in server.environment})
+    env.update({k: value_ref(k, v) for k, v in sorted(server.environment.items())
+                if v.source.value == "user" or (adapter.name == "claude-code" and v.secret)})
     if server.is_remote and server.endpoint:
         entry: dict = {"type": server.transport.value, "url": server.endpoint.url}
         headers = {
-            k: adapter.placeholder(k, v) for k, v in sorted(server.headers.items())
+            k: value_ref(k, v) for k, v in sorted(server.headers.items())
         }
         if headers:
             entry["headers"] = headers
@@ -68,21 +106,29 @@ class ClaudeCodeAdapter(TargetAdapter):
     name = "claude-code"
     adapter_version = 1
 
+    def user_input_rows(self, package: AgentPackage) -> list[tuple[str, str, EnvVar]]:
+        return [
+            (server.name, key, var)
+            for server in package.mcp_servers
+            for key, var in sorted({**server.environment, **server.headers}.items())
+            if var.source.value == "user" or var.secret
+        ]
+
     def capabilities(self) -> TargetCapabilities:
         return TargetCapabilities(
             skills=Support.FULL,
             mcp_stdio=Support.FULL,
             mcp_http=Support.FULL,
-            user_config=Support.NONE,
+            user_config=Support.FULL,
             prompts=Support.FULL,
             agents=Support.FULL,
             commands=Support.FULL,
             hooks=Support.FULL,
             artifact_type=ArtifactType.PLUGIN,
             notes=(
-                "Claude Code has no install-time prompt for secrets. Values marked "
-                "`source: user` are written as `<KEY>` placeholders in `.mcp.json` and "
-                "must be edited (or supplied via the environment) after install."
+                "Claude Code prompts for userConfig values. Sensitive values are stored "
+                "in the platform's secure credential store. Requires a client supporting "
+                "the userConfig manifest field."
             ),
         )
 
@@ -95,6 +141,41 @@ class ClaudeCodeAdapter(TargetAdapter):
             "description": meta.description,
             "version": meta.version,
         }
+        user_config = {}
+        declared: dict[str, tuple[str, str]] = {}
+        for server in package.mcp_servers:
+            for key, var in [*server.environment.items(), *server.headers.items()]:
+                if var.source.value != "user" and not var.secret:
+                    continue
+                ident = user_config_key(server.name, key)
+                if ident in declared and declared[ident] != (server.name, key):
+                    raise AgentPackError(AP1001, f"duplicate Claude userConfig key: {ident}")
+                declared[ident] = (server.name, key)
+                option = {
+                    "type": var.type,
+                    "title": var.title or key,
+                    "description": var.description or f"{server.name}: value for {key}",
+                    "required": var.required,
+                    "sensitive": var.secret,
+                }
+                if var.default is not None and not var.secret:
+                    if var.type in {"number", "boolean"}:
+                        try:
+                            default = json.loads(var.default)
+                        except ValueError as exc:
+                            raise AgentPackError(AP1001, f"invalid default for {ident}") from exc
+                        valid = (
+                            type(default) is bool if var.type == "boolean"
+                            else type(default) in (int, float)
+                        )
+                        if not valid:
+                            raise AgentPackError(AP1001, f"invalid {var.type} default for {ident}")
+                        option["default"] = default
+                    else:
+                        option["default"] = var.default
+                user_config[ident] = option
+        if user_config:
+            plugin_json["userConfig"] = user_config
         if meta.authors:
             plugin_json["author"] = {"name": meta.author_name}
         if meta.homepage:
@@ -134,6 +215,7 @@ class ClaudeCodeAdapter(TargetAdapter):
 
         marketplace = {
             "name": f"{meta.name}-marketplace",
+            "description": meta.description,
             "owner": {"name": meta.author_name},
             "plugins": [
                 {
@@ -168,9 +250,7 @@ class ClaudeCodeAdapter(TargetAdapter):
             "/plugin marketplace add <absolute path to this directory>",
             f"/plugin install {package.metadata.name}@{package.metadata.name}-marketplace",
             "```",
-            "",
-            "Then edit the plugin's `.mcp.json` and replace every `<KEY>` placeholder, "
-            "or export the values in your environment before starting Claude Code.",
+            *configuration_steps(package),
         ]
 
 

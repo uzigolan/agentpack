@@ -43,6 +43,12 @@ CLI; see [docs/manifest.md](docs/manifest.md).
 
 ### Changed
 
+- Standalone Claude Code plugins now declare secure `userConfig` prompts instead
+  of requiring edits to secret placeholders. Copilot CLI uses environment
+  references, and Windows/Linux CLI guides include token setup for Copilot and
+  Codex. Codex retains additional headers alongside bearer-token environment
+  authentication. Standalone ZIP packaging and manual hub publishing are unchanged.
+
 - The default knowledge mode is now `served`: a skill's `references/` corpus is
   stripped from artifacts unless you ask for `bundled`. Keeps packages small and
   lets an MCP server keep the corpus current.

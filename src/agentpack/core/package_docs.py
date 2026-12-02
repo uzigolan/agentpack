@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import re
 import zipfile
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
 
+from agentpack.adapters.base import environment_setup_steps
 from agentpack.core.diagnostics import AP1003, AgentPackError
 from agentpack.core.fsutil import write_text
 
@@ -20,6 +22,7 @@ class PackageArtifact:
     plugin_name: str | None = None
     marketplace_name: str | None = None
     transport: str | None = None
+    environment_names: tuple[str, ...] = ()
 
 
 def _zip_json(path: Path, member: str) -> dict:
@@ -41,6 +44,23 @@ def _plugin_identity(path: Path, member: str) -> tuple[str | None, str | None]:
         return None, None
     plugin = plugins[0]
     return plugin.get("name"), data.get("name")
+
+
+def _environment_names(path: Path) -> tuple[str, ...]:
+    names: set[str] = set()
+    for server in _zip_json(path, ".mcp.json").get("mcpServers", {}).values():
+        if server.get("bearer_token_env_var"):
+            names.add(server["bearer_token_env_var"])
+        for values in (server.get("headers", {}), server.get("env", {})):
+            for value in values.values():
+                names.update(re.findall(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", value))
+    return tuple(sorted(names - {"PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA"}))
+
+
+def _token_steps(item: PackageArtifact) -> list[str]:
+    platform = _platform(item)
+    shell = {"Windows": "powershell", "Linux": "bash"}.get(platform)
+    return environment_setup_steps(list(item.environment_names), shell)
 
 
 def _has_name_part(name: str, part: str) -> bool:
@@ -73,7 +93,10 @@ def scan(packages_dir: Path) -> list[PackageArtifact]:
         elif path.is_file() and _has_name_part(name, "copilot-cli") and name.endswith(".zip"):
             manifest = _zip_json(path, "plugin.json")
             artifacts.append(
-                PackageArtifact(path, "GitHub Copilot CLI", "plugin", manifest.get("name"))
+                PackageArtifact(
+                    path, "GitHub Copilot CLI", "plugin", manifest.get("name"),
+                    environment_names=_environment_names(path),
+                )
             )
         elif path.is_file() and _has_name_part(name, "copilot") and name.endswith(".zip"):
             manifest = _zip_json(path, "plugin.json")
@@ -83,7 +106,10 @@ def scan(packages_dir: Path) -> list[PackageArtifact]:
         elif path.is_file() and _has_name_part(name, "codex") and name.endswith(".zip"):
             plugin, marketplace = _plugin_identity(path, ".agents/plugins/marketplace.json")
             artifacts.append(
-                PackageArtifact(path, "Codex", "plugin marketplace", plugin, marketplace)
+                PackageArtifact(
+                    path, "Codex", "plugin marketplace", plugin, marketplace,
+                    environment_names=_environment_names(path),
+                )
             )
         elif path.is_file() and _has_name_part(name, "universal") and name.endswith(".zip"):
             artifacts.append(PackageArtifact(path, "Universal", "archive"))
@@ -198,6 +224,11 @@ def render_markdown(artifacts: list[PackageArtifact]) -> str:
                 ]
             lines += [
                 "",
+                "If the plugin requests configuration, open Claude Code and run "
+                f"`/plugin configure {item.plugin_name}@{item.marketplace_name}`. "
+                "Supply Authorization tokens without `Bearer`; sensitive values use "
+                "the platform's secure credential store.",
+                "",
                 "To test a new build from a different folder without replacing the installed "
                 "plugin, start a one-off session with "
                 "`claude --plugin-dir \"<absolute path to extracted plugin folder>\"`.",
@@ -225,6 +256,7 @@ def render_markdown(artifacts: list[PackageArtifact]) -> str:
             "",
         ]
         for item in copilot_cli:
+            lines += _token_steps(item)
             platform = _platform(item)
             if platform:
                 label = "Windows (PowerShell)" if platform == "Windows" else "Linux (Bash)"
@@ -312,17 +344,17 @@ def render_markdown(artifacts: list[PackageArtifact]) -> str:
 
     codex = [item for item in artifacts if item.target == "Codex"]
     if codex:
-        item = codex[0]
-        lines += ["", "## Codex", "", f"1. Extract `{item.path.name}` to a folder."]
-        if item.plugin_name and item.marketplace_name:
-            lines += [
-                "2. In **Codex Settings → Plugins**, add the extracted folder as a marketplace.",
-                f"3. Install `{item.plugin_name}@{item.marketplace_name}` from that marketplace.",
-            ]
-        else:
+        lines += ["", "## Codex", ""]
+        for item in codex:
+            lines += [f"1. Extract `{item.path.name}` to a folder.", *_token_steps(item)]
             lines.append(
                 "2. In **Codex Settings → Plugins**, add the extracted folder as a marketplace."
             )
+            if item.plugin_name and item.marketplace_name:
+                lines.append(
+                    f"3. Install `{item.plugin_name}@{item.marketplace_name}` "
+                    "from that marketplace."
+                )
 
     universal = _names(artifacts, "Universal")
     if universal:
@@ -335,6 +367,9 @@ def render_markdown(artifacts: list[PackageArtifact]) -> str:
         ]
 
     lines += [
+        "",
+        "Read the extracted package's README for configuration details. Packages containing "
+        "embedded credentials are private and must not be uploaded to a shared marketplace.",
         "",
         "## Verify",
         "",
@@ -403,6 +438,11 @@ def render_html(artifacts: list[PackageArtifact]) -> str:
                     "Claude Code.</li>"
                 )
             body += (
+                "<li>If configuration is requested, run "
+                f"<code>/plugin configure {escape(item.plugin_name or '<plugin>')}@"
+                f"{escape(item.marketplace_name or '<marketplace>')}</code> inside Claude Code. "
+                "Supply Authorization tokens without Bearer. Sensitive values use the "
+                "platform's secure credential store.</li>"
                 "<li>To test a new build from a different folder without replacing the "
                 "installed plugin, start a one-off session with "
                 "<code>claude --plugin-dir &quot;&lt;absolute path to extracted plugin "
@@ -483,7 +523,8 @@ def render_html(artifacts: list[PackageArtifact]) -> str:
                     f"<li>Update with <code>copilot plugin update {plugin_name}</code>, "
                     "then verify using <code>copilot plugin list</code>.</li></ol>"
                 )
-            bodies.append(body)
+            setup = "\n".join(_token_steps(item))
+            bodies.append(body + (f"<pre>{escape(setup)}</pre>" if setup else ""))
         sections.append(
             "<section><h2>GitHub Copilot CLI</h2>" + "".join(bodies) + "</section>"
         )
@@ -514,19 +555,21 @@ def render_html(artifacts: list[PackageArtifact]) -> str:
 
     codex = [item for item in artifacts if item.target == "Codex"]
     if codex:
-        item = codex[0]
-        body = f"<ol><li>Extract <code>{escape(item.path.name)}</code> to a folder.</li>"
-        body += (
-            "<li>In <strong>Codex Settings → Plugins</strong>, add the extracted folder "
-            "as a marketplace.</li>"
-        )
-        if item.plugin_name and item.marketplace_name:
+        bodies = []
+        for item in codex:
+            body = f"<ol><li>Extract <code>{escape(item.path.name)}</code> to a folder.</li>"
             body += (
-                f"<li>Install <code>{escape(item.plugin_name)}@"
-                f"{escape(item.marketplace_name)}</code> "
-                "from that marketplace.</li>"
+                "<li>In <strong>Codex Settings → Plugins</strong>, add the extracted folder "
+                "as a marketplace.</li>"
             )
-        sections.append(f"<section><h2>Codex</h2>{body}</ol></section>")
+            if item.plugin_name and item.marketplace_name:
+                body += (
+                    f"<li>Install <code>{escape(item.plugin_name)}@"
+                    f"{escape(item.marketplace_name)}</code> from that marketplace.</li>"
+                )
+            setup = "\n".join(_token_steps(item))
+            bodies.append(body + "</ol>" + (f"<pre>{escape(setup)}</pre>" if setup else ""))
+        sections.append("<section><h2>Codex</h2>" + "".join(bodies) + "</section>")
 
     universal = _names(artifacts, "Universal")
     if universal:
@@ -536,6 +579,8 @@ def render_html(artifacts: list[PackageArtifact]) -> str:
             "installed directly.</p></section>"
         )
     sections.append(
+        "<p>Read the extracted package's README for configuration details. Packages with "
+        "embedded credentials are private and must not be shared.</p>"
         "<section><h2>Verify</h2><ol><li>Restart the client completely.</li>"
         "<li>Confirm the package’s MCP tools and skills are visible.</li></ol></section>"
     )

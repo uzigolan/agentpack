@@ -7,6 +7,8 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from agentpack.cli import app
+from agentpack.core.builder import build
+from agentpack.core.package_docs import write_guides
 
 
 def _zip(path: Path, member: str, data: dict) -> None:
@@ -100,3 +102,20 @@ def test_docs_command_updates_guides(tmp_path: Path):
 
     result_alias = CliRunner().invoke(app, ["update-docs", str(packages)])
     assert result_alias.exit_code == 0, result_alias.output
+
+
+def test_package_only_guides_include_platform_token_setup(package, tmp_path):
+    summary = build(
+        package,
+        targets=["copilot-cli-win", "copilot-cli-linux", "codex-win", "codex-cli-linux"],
+        output_dir=tmp_path / "dist",
+        archive=True,
+    )
+    assert summary.ok
+    markdown, html, _ = write_guides(tmp_path / "dist" / "packages")
+    for path in (markdown, html):
+        text = path.read_text(encoding="utf-8")
+        assert "MONITORING_TOKEN" in text
+        assert "[Environment]::SetEnvironmentVariable" in text
+        assert "export MONITORING_TOKEN=" in text
+        assert "embedded credentials" in text

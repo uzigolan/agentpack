@@ -9,6 +9,7 @@ from agentpack.core.diagnostics import AP1002, Diagnostics
 from agentpack.core.loader import load_package
 from agentpack.models.package import (
     BuildOptions,
+    EnvVar,
     EnvVarSource,
     FileAsset,
     KnowledgeMode,
@@ -319,6 +320,86 @@ def test_claude_code_uses_mcpservers_key(package, tmp_path: Path):
     assert config["mcpServers"]["monitoring"]["url"] == "https://mcp.example.com/mcp"
 
 
+def test_claude_user_config_prompts_for_stored_secrets_on_both_platforms(package, tmp_path):
+    remote = next(server for server in package.mcp_servers if server.is_remote)
+    remote.headers["Authorization"].source = EnvVarSource.LITERAL
+    remote.headers["Authorization"].value = "Bearer private-test-token"
+    remote.headers["X-Market-Token"] = EnvVar(secret=True, value="private-market-token")
+    targets = ["claude-code-win", "claude-code-cli-linux"]
+    build(package, targets=targets, output_dir=tmp_path / "dist")
+    for target in targets:
+        root = tmp_path / "dist" / "build" / target
+        plugin = root / package.metadata.name
+        manifest = json.loads((plugin / ".claude-plugin" / "plugin.json").read_text())
+        config = json.loads((plugin / ".mcp.json").read_text())
+        options = manifest["userConfig"]
+        assert options["monitoring_authorization"]["sensitive"] is True
+        assert "default" not in options["monitoring_authorization"]
+        assert options["netops_netops_token"]["sensitive"] is True
+        headers = config["mcpServers"]["monitoring"]["headers"]
+        assert headers["Authorization"] == "Bearer ${user_config.monitoring_authorization}"
+        assert headers["X-Market-Token"] == "${user_config.monitoring_x_market_token}"
+        assert config["mcpServers"]["netops"]["env"]["NETOPS_TOKEN"] == (
+            "${user_config.netops_netops_token}"
+        )
+        assert "/plugin configure network-operations@network-operations-marketplace" in (
+            root / "README.md"
+        ).read_text()
+        assert "private-test-token" not in (plugin / ".mcp.json").read_text()
+
+
+def test_cli_user_inputs_use_environment_and_platform_token_instructions(package, tmp_path):
+    remote = next(server for server in package.mcp_servers if server.is_remote)
+    remote.headers["X-Market-Token"] = EnvVar(secret=True)
+    targets = ["copilot-cli-win", "copilot-cli-linux", "codex-win", "codex-cli-linux"]
+    build(package, targets=targets, output_dir=tmp_path / "dist")
+    for target in targets:
+        root = tmp_path / "dist" / "build" / target
+        readme = (root / "README.md").read_text()
+        assert "MONITORING_X_MARKET_TOKEN" in readme
+        assert "MONITORING_TOKEN" in readme
+        if target.endswith("linux"):
+            assert "export MONITORING_TOKEN=" in readme
+            assert "[Environment]::SetEnvironmentVariable" not in readme
+        else:
+            assert "[Environment]::SetEnvironmentVariable('MONITORING_TOKEN'" in readme
+        plugin = root if target.startswith("copilot") else root / "plugins" / package.metadata.name
+        config = json.loads((plugin / ".mcp.json").read_text())
+        headers = config["mcpServers"]["monitoring"]["headers"]
+        if target.startswith("copilot"):
+            assert headers["Authorization"] == "Bearer ${MONITORING_TOKEN}"
+            assert "inputs" not in config
+        assert headers["X-Market-Token"] == "${MONITORING_X_MARKET_TOKEN}"
+    remote.headers["X-Market-Token"].source = EnvVarSource.LITERAL
+    remote.headers["X-Market-Token"].value = "private-market-token"
+    build(package, targets=["codex-win"], output_dir=tmp_path / "literal")
+    plugin = tmp_path / "literal" / "build" / "codex-win" / "plugins" / package.metadata.name
+    config = json.loads((plugin / ".mcp.json").read_text())
+    assert config["mcpServers"]["monitoring"]["headers"]["X-Market-Token"] == (
+        "${MONITORING_X_MARKET_TOKEN}"
+    )
+    assert "private-market-token" not in (plugin / ".mcp.json").read_text()
+    assert "MONITORING_X_MARKET_TOKEN" in (plugin / "README.md").read_text()
+
+
+def test_claude_user_config_defaults_and_normalized_key_collisions(package, tmp_path):
+    remote = next(server for server in package.mcp_servers if server.is_remote)
+    remote.headers["X-Retry-Count"] = EnvVar(type="number", default="3")
+    remote.headers["X-Enabled"] = EnvVar(type="boolean", default="false")
+    summary = build(package, targets=["claude-code"], output_dir=tmp_path / "valid")
+    assert summary.ok
+    manifest = json.loads(
+        (tmp_path / "valid" / "build" / "claude-code" / package.metadata.name
+         / ".claude-plugin" / "plugin.json").read_text()
+    )
+    assert manifest["userConfig"]["monitoring_x_retry_count"]["default"] == 3
+    assert manifest["userConfig"]["monitoring_x_enabled"]["default"] is False
+    remote.headers["X_Retry_Count"] = EnvVar(secret=True)
+    summary = build(package, targets=["claude-code"], output_dir=tmp_path / "invalid")
+    assert not summary.ok
+    assert any("duplicate Claude userConfig key" in d.message for d in summary.diagnostics)
+
+
 def test_claude_code_plugin_root_is_a_local_marketplace(package, tmp_path: Path):
     build(
         package,
@@ -359,7 +440,7 @@ def test_claude_linux_readme_has_cli_install_and_reconnect_steps(package, tmp_pa
     assert 'claude --plugin-dir "<path to the extracted plugin folder>"' in readme
     assert "claude mcp list" in readme
     assert "Start a new session after updating" in readme
-    assert "chmod +x <marketplace-directory>" in readme
+    assert "chmod +x" not in readme
 
 
 def test_cli_platform_readmes_explain_how_to_replace_old_plugins(package, tmp_path: Path):

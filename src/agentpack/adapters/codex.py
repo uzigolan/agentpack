@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from agentpack.adapters.base import TargetAdapter
+from agentpack.adapters.base import TargetAdapter, environment_setup_steps, input_env_name
 from agentpack.adapters.claude_code import mcp_server_entry
 from agentpack.core.diagnostics import AP2201, Diagnostics
 from agentpack.core.fsutil import write_json, write_text
@@ -105,12 +105,22 @@ class CodexAdapter(TargetAdapter):
         """Emit Codex's bearer-token reference instead of a secret placeholder."""
         authorization = server.headers.get("Authorization")
         embedded_bearer_token = self._embedded_bearer_token
+        entry = mcp_server_entry(self, server, package, "${CLAUDE_PLUGIN_ROOT}")
+        for key, var in server.environment.items():
+            if var.source.value == "user" and not server.is_remote:
+                entry.setdefault("env", {})[key] = f"${{{input_env_name(server.name, key)}}}"
+        for key, var in server.headers.items():
+            if server.is_remote and (
+                var.source.value == "user"
+                or (var.secret and key.lower() != "authorization")
+            ):
+                entry.setdefault("headers", {})[key] = (
+                    f"${{{input_env_name(server.name, key, header=True)}}}"
+                )
         if server.is_remote and server.endpoint and authorization and embedded_bearer_token:
-            entry = mcp_server_entry(self, server, package, "${CLAUDE_PLUGIN_ROOT}")
             entry.setdefault("headers", {})["Authorization"] = f"Bearer {embedded_bearer_token}"
             return entry
 
-        entry = mcp_server_entry(self, server, package, "${CLAUDE_PLUGIN_ROOT}")
         if (
             server.is_remote
             and authorization
@@ -125,7 +135,10 @@ class CodexAdapter(TargetAdapter):
         if server.is_remote and authorization and authorization.secret:
             # Codex reads this value from the user's environment and constructs
             # the Authorization: Bearer header itself.
-            entry.pop("headers", None)
+            headers = entry.get("headers", {})
+            headers.pop("Authorization", None)
+            if not headers:
+                entry.pop("headers", None)
             entry["bearer_token_env_var"] = bearer_token_env_name(server.name)
         return entry
 
@@ -222,23 +235,7 @@ class CodexAdapter(TargetAdapter):
             "`codex plugin remove <old-plugin>@<old-marketplace>` so Codex cannot keep using "
             "the old server definition.",
         ]
-        for server in package.mcp_servers:
-            authorization = server.headers.get("Authorization")
-            if (
-                server.is_remote
-                and authorization
-                and authorization.secret
-                and authorization.source.value != "literal"
-                and not package.options_for(self.name).get("_embedded_bearer_token")
-            ):
-                env_name = bearer_token_env_name(server.name)
-                steps.append(
-                    "7. Set the required token once for your Windows user: "
-                    f"`[Environment]::SetEnvironmentVariable('{env_name}', "
-                    "'<token-without-Bearer>', 'User')`. Close and reopen Codex afterward. "
-                    "The token is never stored in the package."
-                )
-                break
+        steps += environment_setup_steps(self.environment_names(package))
         if package.options_for(self.name).get("_embedded_bearer_token") or any(
             server.is_remote
             and (authorization := server.headers.get("Authorization"))
