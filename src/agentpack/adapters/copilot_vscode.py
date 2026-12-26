@@ -289,12 +289,12 @@ class CopilotPluginAdapter(CopilotVSCodeAdapter):
 
     def install_steps(self, package: AgentPackage) -> list[str]:
         steps = [
-            "1. Extract the Copilot archive from `dist/packages/` into a folder.",
-            "2. Click Copilot's **Settings** gear. It opens Copilot's plugin settings.",
-            "3. Open **Plugins → + Install Plugin from Source**, then paste or select the "
-            "extracted package folder.",
-            "4. In the added plugin row, click **Install** to activate it.",
-            "5. Run **Developer: Reload Window** from the VS Code Command Palette "
+            "1. Extract the VS Code Copilot archive from `dist/packages/` into a folder "
+            "containing `plugin.json`.",
+            "2. In VS Code, press `Ctrl+Shift+P` and run **Chat: Install Plugin from Source**.",
+            "3. Enter the absolute path to the extracted folder and install the plugin. "
+            "Do not add the folder as a marketplace.",
+            "4. Run **Developer: Reload Window** from the VS Code Command Palette "
             "(`Ctrl+Shift+P`), then start a new Copilot session.",
         ]
         if package.mcp_servers:

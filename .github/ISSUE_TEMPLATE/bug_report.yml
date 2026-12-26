@@ -17,10 +17,11 @@ body:
       label: Target
       options:
         - claude-desktop
-        - claude-code
+        - claude-cli-and-ide-ext
         - copilot-vscode
         - copilot-intellij
         - codex
+        - pi
         - universal
         - not target specific
     validations:

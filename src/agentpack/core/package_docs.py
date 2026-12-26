@@ -10,6 +10,7 @@ from html import escape
 from pathlib import Path
 
 from agentpack.adapters.base import environment_setup_steps
+from agentpack.adapters.claude_code import vscode_section, vscode_steps
 from agentpack.core.diagnostics import AP1003, AgentPackError
 from agentpack.core.fsutil import write_text
 
@@ -23,6 +24,7 @@ class PackageArtifact:
     marketplace_name: str | None = None
     transport: str | None = None
     environment_names: tuple[str, ...] = ()
+    mcp_servers: tuple[str, ...] = ()
 
 
 def _zip_json(path: Path, member: str) -> dict:
@@ -76,7 +78,15 @@ def scan(packages_dir: Path) -> list[PackageArtifact]:
     artifacts: list[PackageArtifact] = []
     for path in sorted(packages_dir.iterdir(), key=lambda item: item.name.lower()):
         name = path.name.lower()
-        if path.is_file() and _has_name_part(name, "claude-desktop") and name.endswith(".mcpb"):
+        # Match only the prefix: "-pi-" can legitimately occur in a host name.
+        if path.is_file() and name.startswith("pi-") and name.endswith(".zip"):
+            artifacts.append(
+                PackageArtifact(
+                    path, "Pi", "package", _zip_json(path, "package.json").get("name"),
+                    environment_names=_environment_names(path),
+                )
+            )
+        elif path.is_file() and _has_name_part(name, "claude-desktop") and name.endswith(".mcpb"):
             manifest = _zip_json(path, "manifest.json")
             command = ((manifest.get("server") or {}).get("mcp_config") or {}).get("command", "")
             transport = "http" if "bridge" in command or "-http-" in name else "stdio"
@@ -85,10 +95,16 @@ def scan(packages_dir: Path) -> list[PackageArtifact]:
             )
         elif path.is_file() and _has_name_part(name, "claude-desktop") and name.endswith(".plugin"):
             artifacts.append(PackageArtifact(path, "Claude Desktop", "skills plugin"))
-        elif path.is_file() and _has_name_part(name, "claude-code") and name.endswith(".zip"):
+        elif (
+            path.is_file()
+            and any(
+                _has_name_part(name, part) for part in ("claude-cli-and-ide-ext", "claude-code")
+            )
+            and name.endswith(".zip")
+        ):
             plugin, marketplace = _plugin_identity(path, ".claude-plugin/marketplace.json")
             artifacts.append(
-                PackageArtifact(path, "Claude Code Cli", "plugin marketplace", plugin, marketplace)
+                PackageArtifact(path, "Claude Code", "plugin marketplace", plugin, marketplace)
             )
         elif path.is_file() and _has_name_part(name, "copilot-cli") and name.endswith(".zip"):
             manifest = _zip_json(path, "plugin.json")
@@ -96,6 +112,7 @@ def scan(packages_dir: Path) -> list[PackageArtifact]:
                 PackageArtifact(
                     path, "GitHub Copilot CLI", "plugin", manifest.get("name"),
                     environment_names=_environment_names(path),
+                    mcp_servers=tuple(_zip_json(path, ".mcp.json").get("mcpServers", {})),
                 )
             )
         elif path.is_file() and _has_name_part(name, "copilot") and name.endswith(".zip"):
@@ -114,6 +131,12 @@ def scan(packages_dir: Path) -> list[PackageArtifact]:
         elif path.is_file() and _has_name_part(name, "universal") and name.endswith(".zip"):
             artifacts.append(PackageArtifact(path, "Universal", "archive"))
     return artifacts
+
+
+def _inline_html(text: str) -> str:
+    """Render the bold and code spans used in shared Markdown steps."""
+    html = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escape(text))
+    return re.sub(r"`(.+?)`", r"<code>\1</code>", html)
 
 
 def _names(artifacts: list[PackageArtifact], target: str) -> list[str]:
@@ -143,9 +166,28 @@ CLAUDE_DESKTOP_CONNECTORS_STEP_HTML = (
 )
 
 
+def _claude_cli_heading(item: PackageArtifact, artifacts: list[PackageArtifact]) -> str:
+    """Return "CLI", naming the platform only when the guide covers several packages."""
+    platform = _platform(item)
+    return f"CLI ({platform})" if platform and len(artifacts) > 1 else "CLI"
+
+
 def _copilot_app_install_link(item: PackageArtifact) -> str:
     name = item.plugin_name or "<plugin-name>"
     return f"ghapp://plugins/install?source={name}%40{name}"
+
+
+def _copilot_vscode_steps(artifacts: list[PackageArtifact]) -> list[str]:
+    archives = ", ".join(f"`{item.path.name}`" for item in artifacts)
+    return [
+        f"Extract the VS Code package you want to install: {archives}. "
+        "Use the extracted folder containing `plugin.json`.",
+        "In VS Code, press `Ctrl+Shift+P` and run **Chat: Install Plugin from Source**.",
+        "Enter the absolute path to the extracted folder and install the plugin. "
+        "Do not add the folder as a marketplace.",
+        "Run **Developer: Reload Window**, then start a new Copilot chat and verify "
+        "the plugin's skills and MCP tools.",
+    ]
 
 
 def render_markdown(artifacts: list[PackageArtifact]) -> str:
@@ -185,13 +227,11 @@ def render_markdown(artifacts: list[PackageArtifact]) -> str:
             "6. Fully quit Claude Desktop, including its system-tray icon, then reopen it."
         )
 
-    claude_code = [item for item in artifacts if item.target in ("Claude Code", "Claude Code Cli")]
+    claude_code = [item for item in artifacts if item.target == "Claude Code"]
     if claude_code:
-        lines += ["", "## Claude Code Cli", ""]
+        lines += ["", "## Claude Code (CLI and IDE extension)", ""]
         for item in claude_code:
-            platform = _platform(item)
-            if platform:
-                lines += [f"### {platform}", ""]
+            lines += [f"### {_claude_cli_heading(item, claude_code)}", ""]
             lines += [
                 f"1. Extract `{item.path.name}` into a versioned folder.",
                 "2. For a first install, register the folder as a local marketplace and install "
@@ -234,6 +274,7 @@ def render_markdown(artifacts: list[PackageArtifact]) -> str:
                 "`claude --plugin-dir \"<absolute path to extracted plugin folder>\"`.",
                 "",
             ]
+        lines += vscode_section(claude_code[0].plugin_name)
 
     copilot = [
         item for item in artifacts if item.target in ("GitHub Copilot", "VS Code GitHub Copilot")
@@ -241,11 +282,12 @@ def render_markdown(artifacts: list[PackageArtifact]) -> str:
     if copilot:
         lines += [
             "",
-            "## VS Code GitHub Copilot",
+            "## VS Code GitHub Copilot extension",
             "",
-            f"1. Extract `{copilot[0].path.name}` to a folder.",
-            "2. Open Copilot **Settings → Plugins → Install Plugin from Source**.",
-            "3. Select the extracted folder, install the plugin, then reload the client.",
+            *(
+                f"{number}. {step}"
+                for number, step in enumerate(_copilot_vscode_steps(copilot), start=1)
+            ),
         ]
 
     copilot_cli = [item for item in artifacts if item.target == "GitHub Copilot CLI"]
@@ -332,14 +374,26 @@ def render_markdown(artifacts: list[PackageArtifact]) -> str:
                 "4. Click the **+ Add Plugin** button and choose **Manage Marketplaces**.",
                 "5. Paste the extracted plugin directory path into the **Source** field and press "
                 "**Add**.",
-                "6. If there is no install option, run the following command in PowerShell "
-                "(Windows):",
+                "6. Press **Win+R**, paste this, and press Enter:",
                 "",
-                "```powershell",
-                f"Start-Process '{app_install_link}'",
+                "```text",
+                app_install_link,
                 "```",
                 "",
-                "7. In the app panel, press **Allow**, then press **Install**.",
+                "7. In the app, click **Allow**, then **Install** if it is offered.",
+                "8. Under **Customize → Installed**, search for "
+                f"`{win_item.plugin_name or '<plugin-name>'}` and check that it stays on.",
+            ]
+            final_steps = ["Start a new chat."]
+            if win_item.mcp_servers:
+                servers = ", ".join(f"`{server}`" for server in win_item.mcp_servers)
+                final_steps.insert(
+                    0,
+                    f"Open **Customize → MCP → Installed**, search for {servers}, and turn it on. "
+                    "The plugin's tools do not work until its MCP server is on.",
+                )
+            lines += [
+                f"{number}. {step}" for number, step in enumerate(final_steps, start=9)
             ]
 
     codex = [item for item in artifacts if item.target == "Codex"]
@@ -355,6 +409,24 @@ def render_markdown(artifacts: list[PackageArtifact]) -> str:
                     f"3. Install `{item.plugin_name}@{item.marketplace_name}` "
                     "from that marketplace."
                 )
+
+    pi = [item for item in artifacts if item.target == "Pi"]
+    if pi:
+        lines += ["", "## Pi", ""]
+        for item in pi:
+            platform = _platform(item)
+            if platform:
+                lines += [f"### {platform}", ""]
+            lines += [
+                f"1. Extract `{item.path.name}` to a permanent folder. Pi loads the package "
+                "from there without copying it.",
+                *_token_steps(item),
+                "2. Run `pi install \"<absolute path to the folder containing package.json>\"`, "
+                "then `pi list` to verify it.",
+                "3. Start Pi and run `/mcp` to check any MCP servers.",
+                "4. To update, replace the contents of the same folder and restart Pi.",
+                "",
+            ]
 
     universal = _names(artifacts, "Universal")
     if universal:
@@ -409,14 +481,13 @@ def render_html(artifacts: list[PackageArtifact]) -> str:
             f"<li>{step}</li>" for step in steps
         ) + "</ol></section>")
 
-    claude_code = [item for item in artifacts if item.target in ("Claude Code", "Claude Code Cli")]
+    claude_code = [item for item in artifacts if item.target == "Claude Code"]
     if claude_code:
         bodies = []
         for item in claude_code:
-            platform = _platform(item)
-            heading = f"<h3>{escape(platform)}</h3>" if platform else ""
             body = (
-                f"{heading}<ol><li>Extract <code>{escape(item.path.name)}</code> into a "
+                f"<h3>{_claude_cli_heading(item, claude_code)}</h3>"
+                f"<ol><li>Extract <code>{escape(item.path.name)}</code> into a "
                 "versioned folder.</li>"
             )
             if item.plugin_name and item.marketplace_name:
@@ -450,7 +521,15 @@ def render_html(artifacts: list[PackageArtifact]) -> str:
             )
             bodies.append(body)
         sections.append(
-            "<section><h2>Claude Code Cli</h2>" + "".join(bodies) + "</section>"
+            "<section><h2>Claude Code (CLI and IDE extension)</h2>" + "".join(bodies)
+            + "<h3>VS Code extension</h3><p>The Claude Code CLI is not required. If you already "
+            "installed the plugin with the CLI at user scope on this computer, the extension "
+            "has it too; skip these steps.</p><ol>"
+            + "".join(
+                f"<li>{_inline_html(step.split('. ', 1)[1])}</li>"
+                for step in vscode_steps(claude_code[0].plugin_name)
+            )
+            + "</ol></section>"
         )
 
     copilot = [
@@ -458,12 +537,9 @@ def render_html(artifacts: list[PackageArtifact]) -> str:
     ]
     if copilot:
         sections.append(
-            "<section><h2>VS Code GitHub Copilot</h2><ol>"
-            f"<li>Extract <code>{escape(copilot[0].path.name)}</code> to a folder.</li>"
-            "<li>Open Copilot <strong>Settings → Plugins → Install Plugin from Source"
-            "</strong>.</li>"
-            "<li>Select the extracted folder, install the plugin, then reload the client.</li>"
-            "</ol></section>"
+            "<section><h2>VS Code GitHub Copilot extension</h2><ol>"
+            + "".join(f"<li>{_inline_html(step)}</li>" for step in _copilot_vscode_steps(copilot))
+            + "</ol></section>"
         )
 
     copilot_cli = [item for item in artifacts if item.target == "GitHub Copilot CLI"]
@@ -536,6 +612,16 @@ def render_html(artifacts: list[PackageArtifact]) -> str:
         if win_item:
             win_zip = escape(win_item.path.name)
             app_install_link = escape(_copilot_app_install_link(win_item))
+            servers = ", ".join(
+                f"<code>{escape(server)}</code>" for server in win_item.mcp_servers
+            )
+            mcp_step = (
+                "<li>Open <strong>Customize → MCP → Installed</strong>, search for "
+                f"{servers}, and turn it on. The plugin's tools do not work until its MCP "
+                "server is on.</li>"
+                if servers
+                else ""
+            )
             sections.append(
                 "<section><h2>GitHub Copilot App (UI)</h2><ol>"
                 f"<li>Extract <code>{win_zip}</code> to a folder.</li>"
@@ -545,12 +631,15 @@ def render_html(artifacts: list[PackageArtifact]) -> str:
                 "<strong>Manage Marketplaces</strong>.</li>"
                 "<li>Paste the extracted plugin directory path into the "
                 "<strong>Source</strong> field and press <strong>Add</strong>.</li>"
-                "<li>If there is no install option, run this in PowerShell "
-                "(Windows):<pre><code>"
-                f"Start-Process '{app_install_link}'"
-                "</code></pre></li>"
-                "<li>In the app panel, press <strong>Allow</strong>, then press "
-                "<strong>Install</strong>.</li></ol></section>"
+                "<li>Press <strong>Win+R</strong>, paste this, and press Enter:"
+                f"<pre><code>{app_install_link}</code></pre>"
+                f'Or click <a href="{app_install_link}">Install in the GitHub Copilot App</a>.</li>'
+                "<li>In the app, click <strong>Allow</strong>, then <strong>Install</strong> if "
+                "it is offered.</li>"
+                "<li>Under <strong>Customize → Installed</strong>, search for "
+                f"<code>{escape(win_item.plugin_name or '<plugin-name>')}</code> and check that "
+                "it stays on.</li>"
+                f"{mcp_step}<li>Start a new chat.</li></ol></section>"
             )
 
     codex = [item for item in artifacts if item.target == "Codex"]
@@ -570,6 +659,24 @@ def render_html(artifacts: list[PackageArtifact]) -> str:
             setup = "\n".join(_token_steps(item))
             bodies.append(body + "</ol>" + (f"<pre>{escape(setup)}</pre>" if setup else ""))
         sections.append("<section><h2>Codex</h2>" + "".join(bodies) + "</section>")
+
+    pi = [item for item in artifacts if item.target == "Pi"]
+    if pi:
+        bodies = []
+        for item in pi:
+            platform = _platform(item)
+            heading = f"<h3>{escape(platform)}</h3>" if platform else ""
+            setup = "\n".join(_token_steps(item))
+            bodies.append(
+                f"{heading}<ol><li>Extract <code>{escape(item.path.name)}</code> to a permanent "
+                "folder. Pi loads the package from there without copying it.</li>"
+                "<li>Run <code>pi install &quot;&lt;absolute path to the folder containing "
+                "package.json&gt;&quot;</code>, then <code>pi list</code> to verify it.</li>"
+                "<li>Start Pi and run <code>/mcp</code> to check any MCP servers.</li>"
+                "<li>To update, replace the contents of the same folder and restart Pi.</li></ol>"
+                + (f"<pre>{escape(setup)}</pre>" if setup else "")
+            )
+        sections.append("<section><h2>Pi</h2>" + "".join(bodies) + "</section>")
 
     universal = _names(artifacts, "Universal")
     if universal:

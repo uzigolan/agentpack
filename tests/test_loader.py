@@ -97,7 +97,14 @@ def test_legacy_copilot_targets_load_as_the_generic_plugin(project: Path):
 def test_platform_targets_are_known():
     from agentpack.core.registry import registry
 
+    assert registry.get("claude-cli-and-ide-ext-win") is not None
+    assert registry.get("claude-cli-and-ide-ext-linux") is not None
+    # Earlier names must keep working for existing scripts.
+    assert registry.get("claude-code-win") is not None
     assert registry.get("claude-code-cli-linux") is not None
+    listed = [adapter.name for adapter in registry.all()]
+    assert len(listed) == len(set(listed))
+    assert not any(name.startswith("claude-code") for name in listed)
     assert registry.get("copilot-cli-linux") is not None
     assert registry.get("codex-win") is not None
 

@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
 Package Agent Skills and MCP servers once, then install the resulting packages
-in Claude Desktop, GitHub Copilot, or Codex.
+in Claude Desktop, GitHub Copilot, Codex, or Pi.
 
 AgentPack keeps each package project in `artifacts/<name>/`. Skills, MCP
 definitions, builds, and distributable packages stay there. Nothing is written
@@ -77,7 +77,7 @@ Produces in `artifacts\rad-agent-toolkit-http\dist\packages\`:
 ```text
 claude-desktop-cowork-plugin-0.25.1.plugin
 claude-desktop-rad-network-toolkit-http-127.0.0.1-0.25.1.mcpb
-claude-code-0.25.1.zip
+claude-cli-and-ide-ext-0.25.1.zip
 copilot-0.25.1.zip
 codex-marketplace-0.25.1.zip
 universal-0.25.1.zip
@@ -127,7 +127,7 @@ Node.js, or source checkout is needed on the installing machine.
 
 #### Install: Claude Code
 
-1. Add `claude-code-0.25.1.zip` as a local marketplace source (see
+1. Add `claude-cli-and-ide-ext-0.25.1.zip` as a local marketplace source (see
    [docs/adapters.md](docs/adapters.md) for the exact steps for your Claude
    Code version).
 2. Install/enable the plugin from that marketplace.
@@ -178,7 +178,7 @@ Produces in `artifacts\rad-agent-toolkit-stdio\dist\packages\`:
 ```text
 claude-desktop-cowork-plugin-0.25.1.plugin
 claude-desktop-rad-network-toolkit-stdio-0.25.1.mcpb
-claude-code-0.25.1.zip
+claude-cli-and-ide-ext-0.25.1.zip
 copilot-0.25.1.zip
 codex-marketplace-0.25.1.zip
 universal-0.25.1.zip
@@ -222,7 +222,7 @@ universal-0.25.1.zip
 
 #### Install: Claude Code
 
-1. Add `claude-code-0.25.1.zip` as a local marketplace source (see
+1. Add `claude-cli-and-ide-ext-0.25.1.zip` as a local marketplace source (see
    [docs/adapters.md](docs/adapters.md) for the exact steps for your Claude
    Code version).
 2. Install/enable the plugin from that marketplace.
@@ -390,9 +390,10 @@ Generic name pattern for any package/version, in `dist/packages/`:
 | `claude-desktop-cowork-plugin-<version>.plugin` | All skills in Claude Desktop |
 | `claude-desktop-<mcp-name>-http-<host>-<version>.mcpb` | The HTTP MCP in Claude Desktop |
 | `claude-desktop-<mcp-name>-stdio-<version>.mcpb` | The stdio MCP in Claude Desktop |
-| `claude-code-<version>.zip` | Claude Code marketplace |
+| `claude-cli-and-ide-ext-<version>.zip` | Claude Code marketplace |
 | `copilot-<version>.zip` | Copilot plugin |
 | `codex-marketplace-<version>.zip` | Codex marketplace and plugin |
+| `pi-<version>.zip` | Pi package (`pi install <extracted folder>`) |
 | `universal-<version>.zip` | Archive/repackaging, not direct installation |
 
 Open `artifacts/<name>/dist/packages/INSTALL.md` after every package command
@@ -412,6 +413,7 @@ agentpack package -n NAME --platform windows
 agentpack package -n NAME --platform linux
 agentpack package -n NAME -t copilot       # build just one target
 agentpack package -n NAME -t codex
+agentpack package -n NAME -t pi
 agentpack clean -n NAME                    # removes only artifacts/NAME/dist
 agentpack list-targets -v
 agentpack doctor -n NAME

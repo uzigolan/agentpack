@@ -192,7 +192,8 @@ def _extension_name(meta_name: str, server_name: str) -> str:
     name = "-".join(meta_tokens + extra)
     if len(name) <= _MAX_EXTENSION_NAME_LEN:
         return name
-    return hashlib.sha256(f"{meta_name}:{server_name}".encode()).hexdigest()[:_MAX_EXTENSION_NAME_LEN]
+    digest = hashlib.sha256(f"{meta_name}:{server_name}".encode()).hexdigest()
+    return digest[:_MAX_EXTENSION_NAME_LEN]
 
 
 def _archive_transport_label(server: MCPServer) -> str:

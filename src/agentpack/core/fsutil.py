@@ -26,7 +26,7 @@ IGNORED_NAMES = {".git", ".DS_Store", "__pycache__", ".venv", "node_modules"}
 
 
 def _native_copy_path(path: Path) -> str:
-    """Allow file copies whose Windows path is longer than MAX_PATH."""
+    """Allow file access when the Windows path is longer than MAX_PATH."""
     value = str(path.resolve())
     if os.name != "nt" or value.startswith("\\\\?\\"):
         return value
@@ -47,6 +47,9 @@ def ensure_inside(root: Path, candidate: Path) -> Path:
 def iter_files(base: Path) -> list[Path]:
     """Sorted, relative file list under ``base``; symlinks are rejected."""
     out: list[Path] = []
+    # Without the native form, Windows reports files beyond MAX_PATH as missing
+    # and they would be left out of the package without any error.
+    base = Path(_native_copy_path(base))
     for path in sorted(base.rglob("*")):
         if any(part in IGNORED_NAMES for part in path.relative_to(base).parts):
             continue
@@ -66,7 +69,7 @@ def copy_tree(src: Path, dst: Path, *, exclude: Iterable[str] = ()) -> list[str]
         if posix.startswith(excluded):
             continue
         target = dst / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
+        Path(_native_copy_path(target.parent)).mkdir(parents=True, exist_ok=True)
         try:
             shutil.copy2(_native_copy_path(src / rel), _native_copy_path(target))
         except OSError as exc:
@@ -91,6 +94,7 @@ def write_json(path: Path, data: Any) -> str:
 def zip_dir(source: Path, archive: Path, *, arc_root: str | None = None) -> Path:
     """Deterministic zip: sorted entries, fixed timestamps, preserved permissions."""
     archive.parent.mkdir(parents=True, exist_ok=True)
+    source = Path(_native_copy_path(source))
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for rel in iter_files(source):
             posix = str(rel).replace("\\", "/")

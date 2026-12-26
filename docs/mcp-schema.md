@@ -150,8 +150,9 @@ the JSON does not mention are left alone.
 | Target | stdio | http | user value |
 |---|---|---|---|
 | `claude-desktop` | `server.mcp_config.command/args/env` | bundled Windows stdio-to-HTTP bridge | `user_config` prompt, `${user_config.key}` |
-| `claude-code` | `mcpServers.<n>` | `mcpServers.<n>.url` | `<KEY>` placeholder |
+| `claude-cli-and-ide-ext` | `mcpServers.<n>` | `mcpServers.<n>.url` | `<KEY>` placeholder |
 | `copilot-vscode` | `servers.<n>` | `servers.<n>` type `http` | `inputs[]` + `${input:id}` |
 | `copilot-intellij` | same as VS Code | same | same |
 | `codex` | `[mcp_servers.<n>]` type `local` | `url` (experimental client) | `<KEY>` placeholder / `bearer_token_env_var` |
+| `pi` | `mcpServers.<n>` via bundled extension | `mcpServers.<n>.url` (no SSE) | `${NAME}` environment variable |
 | `universal` | verbatim copy | verbatim copy | listed in `plugin.json` |

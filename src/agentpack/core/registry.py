@@ -12,7 +12,7 @@ from importlib.metadata import entry_points
 from typing import TYPE_CHECKING
 
 from agentpack.adapters.base import TargetAdapter, environment_setup_steps
-from agentpack.adapters.claude_code import configuration_steps
+from agentpack.adapters.claude_code import configuration_steps, vscode_section
 from agentpack.core.fsutil import write_text
 from agentpack.models.package import ArchiveSpec
 
@@ -21,10 +21,13 @@ if TYPE_CHECKING:
 
 _BUILTINS: dict[str, tuple[str, str]] = {
     "claude-desktop": ("agentpack.adapters.claude_desktop", "ClaudeDesktopAdapter"),
+    "claude-cli-and-ide-ext": ("agentpack.adapters.claude_code", "ClaudeCodeAdapter"),
+    # Earlier name, kept for existing manifests and scripts.
     "claude-code": ("agentpack.adapters.claude_code", "ClaudeCodeAdapter"),
     "copilot": ("agentpack.adapters.copilot_vscode", "CopilotPluginAdapter"),
     "copilot-cli": ("agentpack.adapters.copilot_vscode", "CopilotCLIAdapter"),
     "codex": ("agentpack.adapters.codex", "CodexAdapter"),
+    "pi": ("agentpack.adapters.pi", "PiAdapter"),
     "universal": ("agentpack.adapters.universal", "UniversalAdapter"),
 }
 
@@ -32,14 +35,23 @@ _PLATFORM_TARGETS: dict[str, tuple[str, str]] = {
     "universal-win": ("universal", "windows-amd64"),
     "universal-linux": ("universal", "linux-x86_64"),
     "claude-desktop-win": ("claude-desktop", "windows-amd64"),
-    "claude-code-win": ("claude-code", "windows-amd64"),
-    "claude-code-cli-linux": ("claude-code", "linux-x86_64"),
+    "claude-cli-and-ide-ext-win": ("claude-cli-and-ide-ext", "windows-amd64"),
+    "claude-cli-and-ide-ext-linux": ("claude-cli-and-ide-ext", "linux-x86_64"),
+    # Earlier names of the two targets above, kept for existing scripts.
+    "claude-code-win": ("claude-cli-and-ide-ext", "windows-amd64"),
+    "claude-code-cli-linux": ("claude-cli-and-ide-ext", "linux-x86_64"),
     "copilot-win": ("copilot", "windows-amd64"),
     "copilot-cli-win": ("copilot-cli", "windows-amd64"),
     "copilot-cli-linux": ("copilot-cli", "linux-x86_64"),
     "codex-win": ("codex", "windows-amd64"),
     "codex-cli-linux": ("codex", "linux-x86_64"),
+    "pi-win": ("pi", "windows-amd64"),
+    "pi-linux": ("pi", "linux-x86_64"),
 }
+
+
+# Still buildable, but not listed: each has a current name above.
+_EARLIER_NAMES = {"claude-code", "claude-code-win", "claude-code-cli-linux"}
 
 
 class _PlatformAdapter(TargetAdapter):
@@ -59,7 +71,7 @@ class _PlatformAdapter(TargetAdapter):
         return self._base.user_input_rows(package)
 
     def install_steps(self, package: AgentPackage):
-        if self._base.name == "claude-code":
+        if self._base.name == "claude-cli-and-ide-ext":
             plugin = package.metadata.name
             platform = "Linux" if self._runtime == "linux-x86_64" else "Windows"
             shell = "bash" if platform == "Linux" else "powershell"
@@ -90,6 +102,7 @@ class _PlatformAdapter(TargetAdapter):
                 "reconnects "
                 "to its MCP server.",
                 *configuration_steps(package),
+                *vscode_section(plugin),
             ]
             if self._runtime == "linux-x86_64" and package.portable_payload:
                 steps[5:5] = [
@@ -164,6 +177,9 @@ class _PlatformAdapter(TargetAdapter):
                 "then start a new Codex session.",
                 *environment_setup_steps(self._base.environment_names(package), shell),
             ]
+        if self._base.name == "pi":
+            shell = "bash" if self._runtime == "linux-x86_64" else "powershell"
+            return self._base.install_steps(package, shell)
         return self._base.install_steps(package)
 
     def build(self, package: AgentPackage, output_dir):
@@ -213,7 +229,7 @@ class _PlatformAdapter(TargetAdapter):
                         ]
                     }
                 )
-        if self._base.name in {"claude-code", "copilot-cli", "codex"}:
+        if self._base.name in {"claude-cli-and-ide-ext", "copilot-cli", "codex", "pi"}:
             write_text(output_dir / "README.md", self.readme(package))
         if self._base.name == "codex":
             plugin = package.metadata.name.lower().replace("_", "-").replace(".", "-")
@@ -263,7 +279,8 @@ class AdapterRegistry:
         return sorted(set(_BUILTINS) | set(_PLATFORM_TARGETS) | set(self._instances))
 
     def all(self) -> list[TargetAdapter]:
-        return [a for a in (self.get(n) for n in self.names()) if a is not None]
+        names = [n for n in self.names() if n not in _EARLIER_NAMES]
+        return [a for a in (self.get(n) for n in names) if a is not None]
 
 
 registry = AdapterRegistry()

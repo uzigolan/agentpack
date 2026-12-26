@@ -52,13 +52,14 @@ def test_codex_install_guide_explains_how_to_replace_an_old_plugin(package, tmp_
     assert "codex plugin add network-operations@network-operations-marketplace" in text
     assert "codex plugin remove <old-plugin>@<old-marketplace>" in text
     assert "MONITORING_TOKEN" in text
-    assert "<token-without-Bearer>" in text
+    assert "without `Bearer`" in text
 
 
 def test_install_guide_lists_required_values_without_secrets(package, tmp_path: Path):
     _, text = _guide(package, tmp_path)
     assert "| netops | `NETOPS_TOKEN` | yes | yes |" in text
-    assert "never embedded" in text
+    assert "can embed imported credentials or explicit tokens" in text
+    assert "do not share those packages" in text
 
 
 def test_build_manifest_points_at_the_guide(package, tmp_path: Path):

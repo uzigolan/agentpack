@@ -37,7 +37,7 @@ metadata:
   authors:
     - name: Example Team
 
-targets: [universal, claude-desktop, claude-code, copilot, codex]
+targets: [universal, claude-desktop, claude-cli-and-ide-ext, copilot, codex, pi]
 
 include: []                       # other AgentPack projects, by reference
 skills:

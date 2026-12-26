@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{ name = "AgentPack contributors" }]
-keywords = ["mcp", "agent", "skills", "packaging", "mcpb", "claude", "copilot", "codex"]
+keywords = ["mcp", "agent", "skills", "packaging", "mcpb", "claude", "copilot", "codex", "pi"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",

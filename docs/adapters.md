@@ -1,9 +1,9 @@
 # Target adapters
 
 **Contents:** [Definition of supported](#definition-of-supported) ·
-[claude-desktop](#claude-desktop) · [claude-code](#claude-code) ·
+[claude-desktop](#claude-desktop) · [claude-cli-and-ide-ext](#claude-cli-and-ide-ext) ·
 [copilot-vscode](#copilot-vscode) · [copilot-intellij](#copilot-intellij) ·
-[codex](#codex) · [universal](#universal) · [Writing an adapter](#writing-an-adapter)
+[codex](#codex) · [pi](#pi) · [universal](#universal) · [Writing an adapter](#writing-an-adapter)
 
 ## Definition of supported
 
@@ -29,10 +29,11 @@ Two rules hold for every adapter:
 | Target | Artifact type | Import path |
 |---|---|---|
 | `claude-desktop` | bundle | Settings → Extensions → Install from file |
-| `claude-code` | plugin | `/plugin marketplace add` or `~/.claude/plugins/` |
+| `claude-cli-and-ide-ext` | plugin | `/plugin marketplace add` or `~/.claude/plugins/` |
 | `copilot-vscode` | configuration-export | merge `mcp.json`, copy workspace tree |
 | `copilot-intellij` | configuration-export (experimental) | merge `mcp.json` |
 | `codex` | configuration-export | append TOML tables |
+| `pi` | plugin | `pi install <folder>` |
 | `universal` | archive | AgentPack itself |
 
 ---
@@ -75,12 +76,16 @@ Key facts encoded in the adapter:
   The MCPB prompts for its endpoint and declared headers; it needs neither
   Node.js nor the producer repository.
 
-## claude-code
+## claude-cli-and-ide-ext
+
+One package serves both the Claude Code CLI and its IDE extension. The platform
+targets are `claude-cli-and-ide-ext-win` and
+`claude-cli-and-ide-ext-linux`.
 
 Emits a plugin directory plus a local marketplace manifest.
 
 ```text
-dist/build/claude-code/
+dist/build/claude-cli-and-ide-ext/
 ├── <pkg>/.claude-plugin/plugin.json
 ├── <pkg>/.mcp.json          # root key: mcpServers
 ├── <pkg>/skills/<name>/
@@ -164,6 +169,31 @@ dist/build/codex/
 - Codex has no plugin or extension container. The whole target is one archive
   applied in a single step; `skills/` is extracted as a unit into
   `~/.agents/skills/`, never skill by skill.
+
+## pi
+
+```text
+dist/build/pi/
+├── package.json                  # `pi` key lists the resources below
+├── extensions/mcp-servers.ts     # registers the servers in .mcp.json
+├── .mcp.json                     # mcpServers + required/default inputs
+├── skills/<name>/
+├── prompts/ and commands/        # Pi prompt templates
+└── README.md
+```
+
+- Requires Pi 0.99.0 or newer; verified against 1.12.0.
+- `pi install <folder>` loads the folder in place, so it must stay where it is.
+- Pi packages cannot declare MCP servers directly. The extension registers them
+  with `pi.registerMcpServer()` for each session, so `/mcp` lists them but
+  `pi mcp list` does not. A same-named server in the user's `mcp.json` wins.
+- Pi cannot prompt for values. They are read from environment variables:
+  Authorization uses `<SERVER>_TOKEN` (token only, without `Bearer`), other
+  headers use `<SERVER>_<HEADER>`, and stdio inputs keep their names. Stored
+  secrets are never embedded, and `--embed-token` does not apply.
+- Pi expands `$NAME` and runs values that start with `!`, so literals are escaped.
+- Legacy SSE servers and agents are omitted with a warning. Hooks are not supported.
+- Characters Pi rejects in server names become `-`.
 
 ## universal
 

@@ -46,7 +46,9 @@ PlatformOpt = Annotated[
     str,
     typer.Option(
         "--platform",
-        help="Default package platform: windows or linux. Explicit --target values take precedence.",
+        help=(
+            "Default package platform: windows or linux. Explicit --target values take precedence."
+        ),
     ),
 ]
 
@@ -54,16 +56,18 @@ _PACKAGE_TARGETS = {
     "windows": (
         "universal-win",
         "claude-desktop-win",
-        "claude-code-win",
+        "claude-cli-and-ide-ext-win",
         "copilot-win",
         "copilot-cli-win",
         "codex-win",
+        "pi-win",
     ),
     "linux": (
         "universal-linux",
-        "claude-code-cli-linux",
+        "claude-cli-and-ide-ext-linux",
         "copilot-cli-linux",
         "codex-cli-linux",
+        "pi-linux",
     ),
 }
 PackageNameOpt = Annotated[
@@ -132,7 +136,9 @@ def init(
     ] = "0.1.0",
     display_name: Annotated[
         str | None,
-        typer.Option("--display-name", help="Initial metadata.displayName (default: title-cased name)."),
+        typer.Option(
+            "--display-name", help="Initial metadata.displayName (default: title-cased name)."
+        ),
     ] = None,
     author_name: Annotated[
         str,
@@ -310,11 +316,11 @@ def build(
     if refreshed:
         typer.secho("Refreshed imported portable payload.", fg=typer.colors.GREEN)
     typer.echo("")
-    typer.echo(f"{'TARGET':<20}{'TYPE':<24}{'FILES':>6}")
+    typer.echo(f"{'TARGET':<36}{'TYPE':<24}{'FILES':>6}")
     for result in summary.results:
-        typer.echo(f"{result.target:<20}{result.artifact_type.value:<24}{len(result.files):>6}")
+        typer.echo(f"{result.target:<36}{result.artifact_type.value:<24}{len(result.files):>6}")
         for path in result.archives:
-            typer.echo(f"{'':<20}{path}")
+            typer.echo(f"{'':<36}{path}")
     if summary.install_guide_path:
         typer.secho(f"\nInstall guide:  {summary.install_guide_path}", fg=typer.colors.GREEN)
     if summary.manifest_path:
@@ -397,7 +403,9 @@ def docs_cmd(
     path: Annotated[
         Path | None,
         typer.Argument(
-            help="Folder containing packages or an artifact/project root (default: search packages).",
+            help=(
+                "Folder containing packages or an artifact/project root (default: search packages)."
+            ),
         ),
     ] = None,
     project: ProjectOpt = Path("."),
@@ -469,7 +477,9 @@ def update_docs_cmd(
     path: Annotated[
         Path | None,
         typer.Argument(
-            help="Folder containing packages or an artifact/project root (default: search packages).",
+            help=(
+                "Folder containing packages or an artifact/project root (default: search packages)."
+            ),
         ),
     ] = None,
     project: ProjectOpt = Path("."),
@@ -492,10 +502,10 @@ def list_targets(
     for adapter in registry.all():
         caps = adapter.capabilities()
         flag = " (experimental)" if caps.experimental else ""
-        typer.echo(f"{adapter.name:<20}{caps.artifact_type.value}{flag}")
+        typer.echo(f"{adapter.name:<36}{caps.artifact_type.value}{flag}")
         if verbose:
             typer.echo(
-                f"{'':<20}skills={caps.skills.value} stdio={caps.mcp_stdio.value} "
+                f"{'':<36}skills={caps.skills.value} stdio={caps.mcp_stdio.value} "
                 f"http={caps.mcp_http.value} user-config={caps.user_config.value} "
                 f"hooks={caps.hooks.value}"
             )
@@ -930,7 +940,8 @@ def agent_import(
     file: FileOpt = None,
     package_name: PackageNameOpt = None,
     overwrite: Annotated[
-        bool, typer.Option("--overwrite", help="Replace existing imported agent files without asking.")
+        bool,
+        typer.Option("--overwrite", help="Replace existing imported agent files without asking."),
     ] = False,
 ) -> None:
     """Copy custom agents into this package, then register the agents directory."""
@@ -954,7 +965,9 @@ def agent_import(
             default=False,
         )
     if conflicts and not overwrite:
-        typer.secho("Import cancelled; existing agent files were left unchanged.", fg=typer.colors.YELLOW)
+        typer.secho(
+            "Import cancelled; existing agent files were left unchanged.", fg=typer.colors.YELLOW
+        )
         raise typer.Exit(code=1)
 
     for original, target in planned:

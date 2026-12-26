@@ -36,6 +36,43 @@ def user_config_key(server: str, key: str) -> str:
     return f"input_{ident}" if ident[0].isdigit() else ident
 
 
+def vscode_steps(plugin: str | None) -> list[str]:
+    """Numbered Markdown steps for the Claude Code VS Code extension."""
+    name = f"`{plugin}`" if plugin else "the plugin"
+    return [
+        "1. Extract the ZIP to a permanent folder. Do not move or delete it afterwards.",
+        "2. In the Claude Code chat box in VS Code, type `/plugins` (with an **s**) "
+        "to open **Manage Plugins**.",
+        "3. On the **Marketplaces** tab, paste the full path of the extracted folder into the "
+        "**GitHub repo, URL, or path…** field and click **Add**. "
+        "Use the folder that contains `.claude-plugin`. If your team hosts this package as a "
+        "marketplace, enter its URL here instead of extracting the ZIP.",
+        "4. Adding the marketplace does not install the plugin. On the **Plugins** tab, "
+        f"search for {name}, click **Install** next to it under **Available**, then choose "
+        "**Install for you** to use it in all your projects.",
+        "5. If a form asks for values, fill it in. For Authorization, enter only the token, "
+        "without `Bearer`. To change values later, use **Configure options** (the gear icon) "
+        "on the plugin's row.",
+        "6. Start a new chat. If the skills or MCP tools are missing, run "
+        "**Developer: Reload Window** from the Command Palette.",
+        "7. To update, replace the files in the same folder and click the refresh icon on the "
+        "**Marketplaces** tab. If the old version remains, uninstall the plugin and install "
+        "it again.",
+    ]
+
+
+def vscode_section(plugin: str | None) -> list[str]:
+    return [
+        "",
+        "### VS Code extension",
+        "",
+        "The Claude Code CLI is not required. If you already installed the plugin with the CLI "
+        "at user scope on this computer, the extension has it too; skip these steps.",
+        "",
+        *vscode_steps(plugin),
+    ]
+
+
 def configuration_steps(package: AgentPackage) -> list[str]:
     if not any(
         var.source.value == "user" or var.secret
@@ -65,7 +102,7 @@ def mcp_server_entry(
 ) -> dict:
     """`mcpServers` value in Claude's JSON dialect."""
     def value_ref(key: str, var: EnvVar) -> str:
-        if adapter.name == "claude-code" and (var.source.value == "user" or var.secret):
+        if adapter.name == "claude-cli-and-ide-ext" and (var.source.value == "user" or var.secret):
             value = f"${{user_config.{user_config_key(server.name, key)}}}"
             if key.lower() == "authorization" and var.secret:
                 return f"Bearer {value}"
@@ -74,7 +111,8 @@ def mcp_server_entry(
 
     env = adapter.mcp_env_literals(server)
     env.update({k: value_ref(k, v) for k, v in sorted(server.environment.items())
-                if v.source.value == "user" or (adapter.name == "claude-code" and v.secret)})
+                if v.source.value == "user"
+                or (adapter.name == "claude-cli-and-ide-ext" and v.secret)})
     if server.is_remote and server.endpoint:
         entry: dict = {"type": server.transport.value, "url": server.endpoint.url}
         headers = {
@@ -103,7 +141,7 @@ def mcp_server_entry(
 
 
 class ClaudeCodeAdapter(TargetAdapter):
-    name = "claude-code"
+    name = "claude-cli-and-ide-ext"
     adapter_version = 1
 
     def user_input_rows(self, package: AgentPackage) -> list[tuple[str, str, EnvVar]]:
@@ -251,6 +289,7 @@ class ClaudeCodeAdapter(TargetAdapter):
             f"/plugin install {package.metadata.name}@{package.metadata.name}-marketplace",
             "```",
             *configuration_steps(package),
+            *vscode_section(package.metadata.name),
         ]
 
 

@@ -155,11 +155,15 @@ def test_init_description_is_preserved_in_plugin_packages(tmp_path: Path, exampl
         description
     )
     result = runner.invoke(
-        app, ["package", "-p", str(project), "-t", "claude-code", "-t", "copilot", "-t", "codex"]
+        app,
+        [
+            "package", "-p", str(project),
+            "-t", "claude-cli-and-ide-ext", "-t", "copilot", "-t", "codex",
+        ],
     )
     assert result.exit_code == 0, result.output
     for relative in (
-        "claude-code/rad-agent-toolkit/.claude-plugin/plugin.json",
+        "claude-cli-and-ide-ext/rad-agent-toolkit/.claude-plugin/plugin.json",
         "copilot/plugin.json",
         "codex/plugins/rad-agent-toolkit/.codex-plugin/plugin.json",
     ):
@@ -237,7 +241,7 @@ def test_pack_import_copies_portable_runtime_skills_and_mcp(tmp_path: Path):
     assert all_targets.exit_code == 0, all_targets.output
     build_root = project / "dist" / "build"
     claude_code = json.loads(
-        (build_root / "claude-code" / "portable-test" / ".mcp.json").read_text()
+        (build_root / "claude-cli-and-ide-ext" / "portable-test" / ".mcp.json").read_text()
     )
     copilot = json.loads((build_root / "copilot" / ".mcp.json").read_text())
     codex = json.loads(

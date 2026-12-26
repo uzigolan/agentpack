@@ -13,10 +13,11 @@ Generated live by `agentpack list-targets -v`. Snapshot:
 | Target | skills | stdio | http | user-config | prompts | agents | commands | hooks |
 |---|---|---|---|---|---|---|---|---|
 | claude-desktop | ✅ | ✅ | ✅ Windows bridge | ✅ | ⚠ | ❌ | ❌ | ❌ |
-| claude-code | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
+| claude-cli-and-ide-ext | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
 | copilot-vscode | ✅ | ✅ | ✅ | ✅ | ✅ | ⚠ | ⚠ | ❌ |
 | copilot-intellij | ✅ | ✅ | ✅ | ✅ | ⚠ | ❌ | ❌ | ❌ |
 | codex | ✅ | ✅ | ⚠ experimental | ❌ | ⚠ | ❌ | ❌ | ❌ |
+| pi | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ | ⚠ | ❌ |
 | universal | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 `user-config` means the client can prompt the user for a secret at install time.

@@ -29,7 +29,7 @@ def _skill_zip_text(zip_path: Path, member: str) -> str:
 ALL_TARGETS = [
     "universal",
     "claude-desktop",
-    "claude-code",
+    "claude-cli-and-ide-ext",
     "copilot",
     "codex",
 ]
@@ -97,7 +97,8 @@ def test_copilot_cli_plugin_uses_the_cli_plugin_root(package, tmp_path: Path):
     summary = build(package, targets=["copilot-cli"], output_dir=tmp_path / "dist")
     assert summary.ok
     output = tmp_path / "dist" / "build" / "copilot-cli"
-    assert json.loads((output / "plugin.json").read_text(encoding="utf-8"))["mcpServers"] == ".mcp.json"
+    manifest = json.loads((output / "plugin.json").read_text(encoding="utf-8"))
+    assert manifest["mcpServers"] == ".mcp.json"
     mcp = json.loads((output / ".mcp.json").read_text(encoding="utf-8"))
     assert mcp["mcpServers"]["netops"]["command"].startswith("${PLUGIN_ROOT}/")
     marketplace = json.loads((output / "marketplace.json").read_text(encoding="utf-8"))
@@ -209,7 +210,7 @@ def test_imported_http_token_is_embedded_only_for_copilot_and_codex(package, tmp
         "args"
     ]
 
-    for target in ("claude-code", "universal"):
+    for target in ("claude-cli-and-ide-ext", "universal"):
         for path in (tmp_path / "dist" / "build" / target).rglob("*"):
             if path.is_file() and path.suffix in {".json", ".yaml", ".md"}:
                 assert token not in path.read_text(encoding="utf-8", errors="ignore")
@@ -312,7 +313,8 @@ def test_claude_code_uses_mcpservers_key(package, tmp_path: Path):
     _build(package, tmp_path)
     config = json.loads(
         (
-            tmp_path / "dist" / "build" / "claude-code" / "network-operations" / ".mcp.json"
+            tmp_path / "dist" / "build" / "claude-cli-and-ide-ext"
+            / "network-operations" / ".mcp.json"
         ).read_text(encoding="utf-8")
     )
     assert "mcpServers" in config
@@ -325,7 +327,7 @@ def test_claude_user_config_prompts_for_stored_secrets_on_both_platforms(package
     remote.headers["Authorization"].source = EnvVarSource.LITERAL
     remote.headers["Authorization"].value = "Bearer private-test-token"
     remote.headers["X-Market-Token"] = EnvVar(secret=True, value="private-market-token")
-    targets = ["claude-code-win", "claude-code-cli-linux"]
+    targets = ["claude-cli-and-ide-ext-win", "claude-cli-and-ide-ext-linux"]
     build(package, targets=targets, output_dir=tmp_path / "dist")
     for target in targets:
         root = tmp_path / "dist" / "build" / target
@@ -386,16 +388,16 @@ def test_claude_user_config_defaults_and_normalized_key_collisions(package, tmp_
     remote = next(server for server in package.mcp_servers if server.is_remote)
     remote.headers["X-Retry-Count"] = EnvVar(type="number", default="3")
     remote.headers["X-Enabled"] = EnvVar(type="boolean", default="false")
-    summary = build(package, targets=["claude-code"], output_dir=tmp_path / "valid")
+    summary = build(package, targets=["claude-cli-and-ide-ext"], output_dir=tmp_path / "valid")
     assert summary.ok
     manifest = json.loads(
-        (tmp_path / "valid" / "build" / "claude-code" / package.metadata.name
+        (tmp_path / "valid" / "build" / "claude-cli-and-ide-ext" / package.metadata.name
          / ".claude-plugin" / "plugin.json").read_text()
     )
     assert manifest["userConfig"]["monitoring_x_retry_count"]["default"] == 3
     assert manifest["userConfig"]["monitoring_x_enabled"]["default"] is False
     remote.headers["X_Retry_Count"] = EnvVar(secret=True)
-    summary = build(package, targets=["claude-code"], output_dir=tmp_path / "invalid")
+    summary = build(package, targets=["claude-cli-and-ide-ext"], output_dir=tmp_path / "invalid")
     assert not summary.ok
     assert any("duplicate Claude userConfig key" in d.message for d in summary.diagnostics)
 
@@ -403,7 +405,7 @@ def test_claude_user_config_defaults_and_normalized_key_collisions(package, tmp_
 def test_claude_code_plugin_root_is_a_local_marketplace(package, tmp_path: Path):
     build(
         package,
-        targets=["claude-code-cli-linux"],
+        targets=["claude-cli-and-ide-ext-linux"],
         output_dir=tmp_path / "dist",
         archive=True,
     )
@@ -412,7 +414,7 @@ def test_claude_code_plugin_root_is_a_local_marketplace(package, tmp_path: Path)
             tmp_path
             / "dist"
             / "build"
-            / "claude-code-cli-linux"
+            / "claude-cli-and-ide-ext-linux"
             / "network-operations"
             / ".claude-plugin"
             / "marketplace.json"
@@ -420,7 +422,7 @@ def test_claude_code_plugin_root_is_a_local_marketplace(package, tmp_path: Path)
     )
     assert marketplace["plugins"][0]["source"] == "."
     archives = list(
-        (tmp_path / "dist" / "packages").glob("claude-code-cli-linux-*.zip")
+        (tmp_path / "dist" / "packages").glob("claude-cli-and-ide-ext-linux-*.zip")
     )
     assert len(archives) == 1
     with zipfile.ZipFile(archives[0]) as archive:
@@ -429,9 +431,9 @@ def test_claude_code_plugin_root_is_a_local_marketplace(package, tmp_path: Path)
 
 
 def test_claude_linux_readme_has_cli_install_and_reconnect_steps(package, tmp_path: Path):
-    build(package, targets=["claude-code-cli-linux"], output_dir=tmp_path / "dist")
+    build(package, targets=["claude-cli-and-ide-ext-linux"], output_dir=tmp_path / "dist")
     readme = (
-        tmp_path / "dist" / "build" / "claude-code-cli-linux" / "README.md"
+        tmp_path / "dist" / "build" / "claude-cli-and-ide-ext-linux" / "README.md"
     ).read_text(encoding="utf-8")
     assert "claude plugin marketplace add" in readme
     assert "claude plugin install" in readme
@@ -445,7 +447,7 @@ def test_claude_linux_readme_has_cli_install_and_reconnect_steps(package, tmp_pa
 
 def test_cli_platform_readmes_explain_how_to_replace_old_plugins(package, tmp_path: Path):
     targets = [
-        "claude-code-win",
+        "claude-cli-and-ide-ext-win",
         "copilot-cli-win",
         "copilot-cli-linux",
         "codex-win",
@@ -458,11 +460,11 @@ def test_cli_platform_readmes_explain_how_to_replace_old_plugins(package, tmp_pa
     }
     assert (
         "claude plugin marketplace update network-operations-marketplace"
-        in readmes["claude-code-win"]
+        in readmes["claude-cli-and-ide-ext-win"]
     )
     assert (
         "claude plugin update network-operations@network-operations-marketplace"
-        in readmes["claude-code-win"]
+        in readmes["claude-cli-and-ide-ext-win"]
     )
     assert "$env:COPILOT_HOME" in readmes["copilot-cli-win"]
     assert "export COPILOT_HOME" in readmes["copilot-cli-linux"]
@@ -692,6 +694,18 @@ def test_archive_name_describes_single_transport(project, tmp_path: Path):
     assert [path.name for path in stdio_summary.results[0].archives] == [
         "copilot-stdio-0.27.0.zip"
     ]
+    for transport in ("http", "stdio"):
+        dist = tmp_path / transport / "dist"
+        paths = [
+            dist / "INSTALL.md",
+            dist / "build" / "copilot" / "README.md",
+            *sorted((dist / "packages").glob("INSTALL-*")),
+        ]
+        assert len(paths) == 4
+        for path in paths:
+            text = path.read_text(encoding="utf-8")
+            assert "Chat: Install Plugin from Source" in text
+            assert "Do not add the folder as a marketplace" in text
 
 
 def test_packaging_clears_archives_from_the_previous_run(package, tmp_path: Path):
@@ -724,6 +738,24 @@ def test_partial_target_build_preserves_other_target_packages(package, tmp_path:
     assert copilot_archive.exists()
     # The universal archive from the other target must be preserved
     assert universal_archive.exists()
+    manifest = json.loads((output / "agentpack-build.json").read_text(encoding="utf-8"))
+    assert manifest["targets"] == ["universal", "copilot-cli-win"]
+    assert [item["target"] for item in manifest["artifacts"]] == [
+        "universal", "copilot-cli-win"
+    ]
+
+
+def test_partial_build_reports_invalid_manifest_without_overwriting_it(package, tmp_path: Path):
+    output = tmp_path / "dist"
+    output.mkdir()
+    manifest = output / "agentpack-build.json"
+    manifest.write_text("{invalid", encoding="utf-8")
+
+    summary = build(package, targets=["universal"], output_dir=output)
+
+    assert not summary.ok
+    assert "Cannot read existing build manifest" in summary.diagnostics.errors[0].message
+    assert manifest.read_text(encoding="utf-8") == "{invalid"
 
 
 def test_readmes_forbid_manual_copying(package, tmp_path: Path):
@@ -737,3 +769,24 @@ def test_every_target_emits_a_readme(package, tmp_path: Path):
     summary = _build(package, tmp_path)
     for result in summary.results:
         assert (result.output_dir / "README.md").is_file()
+
+
+def test_payload_files_beyond_the_windows_path_limit_are_packaged(package, tmp_path: Path):
+    payload = tmp_path / "payload"
+    name = "/".join(["runtime", "a" * 40, "b" * 40, "manual.md"])
+    source = payload / name
+    source.parent.mkdir(parents=True)
+    source.write_text("manual", encoding="utf-8")
+    package.portable_payload = PortablePayload(source_dir=payload)
+    # The payload itself is within the limit; only the output location exceeds it.
+    output = tmp_path / ("o" * max(1, 170 - len(str(tmp_path))))
+    summary = build(
+        package, targets=["claude-cli-and-ide-ext"], output_dir=output, archive=True
+    )
+    assert summary.ok
+    result = summary.results[0]
+    built = result.output_dir / package.metadata.name / name
+    assert len(str(built.resolve())) > 260
+    assert f"{package.metadata.name}/{name}" in result.files
+    with zipfile.ZipFile(result.archives[0]) as archive:
+        assert archive.read(f"{package.metadata.name}/{package.metadata.name}/{name}") == b"manual"

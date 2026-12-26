@@ -76,11 +76,13 @@ lists the exact generated filenames and installation instructions.
 |---|---|
 | Claude Desktop | Upload the `.plugin` in **Settings → Manage plugins → Add → Upload plugin**. Install each `.mcpb` in **Settings → Extensions → Install extension**. For HTTP MCPs, enter the endpoint and requested token/header values; AgentPack installs its bridge under `%LOCALAPPDATA%\AgentPack\bridge` automatically. |
 | Claude Code | Add the extracted package as a local marketplace, then install its plugin. Run `/plugin configure <plugin>@<plugin>-marketplace` inside Claude Code for requested values, then restart it. |
-| GitHub Copilot | Extract the Copilot ZIP. Open Copilot **Settings → Plugins → + Install Plugin from Source**, then choose the extracted folder and click **Install** on its row. Run **Developer: Reload Window** from `Ctrl+Shift+P`; the plugin then loads its skills and MCP configuration. |
+| Claude Code in VS Code (no CLI needed) | Extract the ZIP to a permanent folder. Type `/plugins` in the Claude chat box, add the extracted folder (the one containing `.claude-plugin`) on the **Marketplaces** tab, then find the plugin under **Available** on the **Plugins** tab and click **Install**. A hosted marketplace URL works in the same field. |
+| VS Code GitHub Copilot extension | Extract the Copilot ZIP (HTTP or stdio). In VS Code, press `Ctrl+Shift+P`, run **Chat: Install Plugin from Source**, and enter the absolute path to the extracted folder containing `plugin.json`. Install the plugin directly, not as a marketplace. Run **Developer: Reload Window**, then start a new chat. |
 | Codex | Extract the Codex marketplace ZIP. Open Codex **Settings → Codex Settings → Plugins → Add → + Add a marketplace**, then install the listed plugin. Adding a marketplace alone does not switch plugins. Use `codex plugin add <plugin>@<marketplace>`; if an old plugin provides the same MCP, first run `codex plugin remove <old-plugin>@<old-marketplace>`. Set the required environment values from the generated instructions, then reopen Codex and start a new chat. |
+| Pi | Extract the Pi ZIP to a permanent folder, set the required environment values from its README, then run `pi install "<folder>"`. Run `/mcp` inside Pi to check the servers. |
 | Universal | Keep as an interchange/archive package; clients do not install it directly. |
 
-For Copilot CLI and Codex, follow the environment-variable names and shell
+For Copilot CLI, Codex, and Pi, follow the environment-variable names and shell
 commands in the generated README: Windows saves user-level values with
 PowerShell; Linux exports them in the terminal used to start the client.
 Use only the token, without `Bearer`, for Authorization.

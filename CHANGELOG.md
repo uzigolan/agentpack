@@ -10,8 +10,32 @@ CLI; see [docs/manifest.md](docs/manifest.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- Files whose full path exceeds the 260-character Windows limit during a build
+  are no longer left out of packages silently.
+- Building only some targets keeps the other targets in `agentpack-build.json`,
+  and platform targets are recorded under their full name, such as
+  `copilot-cli-win`. An unreadable build manifest is now reported instead of
+  being overwritten.
+- The GitHub Copilot App guide installs through a link opened with Win+R, because
+  the app's own switch may not save for a local marketplace, and adds the step
+  that turns on the MCP server.
+- The VS Code GitHub Copilot guide uses **Chat: Install Plugin from Source**.
+
 ### Added
 
+- `pi` target (plus `pi-win` and `pi-linux`) for the Pi coding agent. It builds
+  a local Pi package with skills, prompt templates and MCP servers, installed
+  with `pi install <folder>`. Requires Pi 0.99.0 or newer. The platform targets
+  are part of the default `agentpack package` set.
+- Claude Code install guides now cover the VS Code extension: installing from the
+  extracted ZIP folder, or from a marketplace URL, without the Claude Code CLI.
+- The Claude Code targets are now `claude-cli-and-ide-ext`,
+  `claude-cli-and-ide-ext-win` and `claude-cli-and-ide-ext-linux`, since one
+  package serves both the CLI and the IDE extension. ZIP names change
+  accordingly. The earlier names `claude-code`, `claude-code-win` and
+  `claude-code-cli-linux` still work in manifests and with `-t`.
 - `agentpack init --description TEXT` records the plugin description at creation
   time for generated packages and local catalogs. Omitting it retains the
   existing placeholder; existing manifests are not overwritten.

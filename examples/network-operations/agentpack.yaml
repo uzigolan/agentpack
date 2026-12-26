@@ -13,9 +13,10 @@ metadata:
 targets:
   - universal
   - claude-desktop
-  - claude-code
+  - claude-cli-and-ide-ext
   - copilot
   - codex
+  - pi
 
 skills:
   - path: skills/

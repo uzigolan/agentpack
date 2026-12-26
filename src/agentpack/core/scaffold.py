@@ -26,10 +26,11 @@ metadata:
 targets:
   - universal
   - claude-desktop
-  - claude-code
+  - claude-cli-and-ide-ext
   - copilot
   - copilot-cli
   - codex
+  - pi
 
 skills:
   - path: skills/
@@ -117,10 +118,11 @@ metadata:
 targets:
   - universal
   - claude-desktop
-  - claude-code
+  - claude-cli-and-ide-ext
   - copilot
   - copilot-cli
   - codex
+  - pi
 
 # Register capabilities with:
 #   agentpack skill add skills/my-skill

@@ -27,11 +27,12 @@ flowchart LR
   B --> C[AgentPackage<br/>normalized model]
   C --> D{registry}
   D --> E[claude-desktop]
-  D --> F[claude-code]
+  D --> F[claude-cli-and-ide-ext]
   D --> G[copilot-vscode]
   D --> H[codex]
   D --> I[universal]
-  E & F & G & H & I --> J[dist/build/*]
+  D --> P[pi]
+  E & F & G & H & I & P --> J[dist/build/*]
   J --> K[dist/packages/*]
 ```
 

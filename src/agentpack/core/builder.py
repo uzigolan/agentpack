@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import shutil
 import tempfile
 from dataclasses import dataclass
@@ -13,6 +14,7 @@ from agentpack.adapters.base import TargetAdapter
 from agentpack.core import install_guide
 from agentpack.core.diagnostics import AP2001, AP3001, Diagnostics
 from agentpack.core.fsutil import (
+    _native_copy_path,
     clean_dir,
     copy_tree,
     iter_files,
@@ -41,6 +43,7 @@ class BuildSummary:
 
 def _digest(path: Path) -> str:
     h = hashlib.sha256()
+    path = Path(_native_copy_path(path))
     for rel in iter_files(path):
         h.update(str(rel).replace("\\", "/").encode())
         h.update((path / rel).read_bytes())
@@ -113,6 +116,22 @@ def build(
     build_root = out_root / "build"
     packages_dir = out_root / "packages"
     is_partial_build = targets is not None
+    manifest_path = out_root / "agentpack-build.json"
+    old_manifest: dict = {}
+    if is_partial_build and manifest_path.is_file():
+        try:
+            old_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if not isinstance(old_manifest, dict):
+                raise ValueError("expected an object")
+            if not isinstance(old_manifest.get("targets", []), list) or not isinstance(
+                old_manifest.get("artifacts", []), list
+            ):
+                raise ValueError("expected targets and artifacts lists")
+            if not all(isinstance(item, dict) for item in old_manifest.get("artifacts", [])):
+                raise ValueError("expected artifact objects")
+        except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+            diags.error(AP3001, f"Cannot read existing build manifest {manifest_path}: {exc}")
+            return BuildSummary(results=[], diagnostics=diags)
     if package.build.clean:
         if not is_partial_build:
             clean_dir(build_root)
@@ -152,6 +171,8 @@ def build(
         finally:
             remove_tree(tmp)
 
+        # Platform targets reuse a base adapter, which reports its own name.
+        result.target = name
         result.output_dir = final
         result.files = [str(p).replace("\\", "/") for p in iter_files(final)]
         entry: dict[str, object] = {
@@ -205,8 +226,9 @@ def build(
                     result.archives.append(
                         zip_dir(
                             src,
-                            packages_dir
-                            / _archive_filename(package, stem, label=spec.label, suffix=spec.suffix),
+                            packages_dir / _archive_filename(
+                                package, stem, label=spec.label, suffix=spec.suffix
+                            ),
                             arc_root=spec.arc_root,
                         )
                     )
@@ -234,19 +256,14 @@ def build(
             ),
         )
 
-    manifest_path = out_root / "agentpack-build.json"
     target_names = [r.target for r in results]
-    if is_partial_build and manifest_path.is_file():
-        try:
-            old_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            preserved_targets = [t for t in old_manifest.get("targets", []) if t not in target_names]
-            preserved_artifacts = [
-                a for a in old_manifest.get("artifacts", []) if a.get("target") not in target_names
-            ]
-            target_names = preserved_targets + target_names
-            artifacts = preserved_artifacts + artifacts
-        except Exception:
-            pass
+    if old_manifest:
+        preserved_targets = [t for t in old_manifest.get("targets", []) if t not in target_names]
+        preserved_artifacts = [
+            a for a in old_manifest.get("artifacts", []) if a.get("target") not in target_names
+        ]
+        target_names = preserved_targets + target_names
+        artifacts = preserved_artifacts + artifacts
 
     manifest = {
         "agentpackVersion": __version__,
