@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from agentpack.adapters.base import TargetAdapter
+from agentpack.adapters.client_setup import with_client_step_for_target
 from agentpack.models.package import AgentPackage, BuildResult
 
 _ANCHORS = str.maketrans({" ": "-", ".": "", "/": "", "(": "", ")": ""})
@@ -86,7 +87,7 @@ def render(
             "",
             f"## {adapter.name}",
             "",
-            *adapter.install_steps(package),
+            *with_client_step_for_target(adapter.name, adapter.install_steps(package)),
             "",
             f"Details and limitations: [`{readme}`]({readme}).",
         ]

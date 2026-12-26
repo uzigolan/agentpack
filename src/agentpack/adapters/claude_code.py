@@ -17,6 +17,7 @@ import re
 from pathlib import Path
 
 from agentpack.adapters.base import TargetAdapter
+from agentpack.adapters.client_setup import client_setup_text
 from agentpack.core.diagnostics import AP1001, AgentPackError
 from agentpack.core.fsutil import write_json, write_text
 from agentpack.models.package import (
@@ -40,22 +41,23 @@ def vscode_steps(plugin: str | None) -> list[str]:
     """Numbered Markdown steps for the Claude Code VS Code extension."""
     name = f"`{plugin}`" if plugin else "the plugin"
     return [
-        "1. Extract the ZIP to a permanent folder. Do not move or delete it afterwards.",
-        "2. In the Claude Code chat box in VS Code, type `/plugins` (with an **s**) "
+        f"1. {client_setup_text('claude-vscode')}",
+        "2. Extract the ZIP to a permanent folder. Do not move or delete it afterwards.",
+        "3. In the Claude Code chat box in VS Code, type `/plugins` (with an **s**) "
         "to open **Manage Plugins**.",
-        "3. On the **Marketplaces** tab, paste the full path of the extracted folder into the "
+        "4. On the **Marketplaces** tab, paste the full path of the extracted folder into the "
         "**GitHub repo, URL, or path…** field and click **Add**. "
         "Use the folder that contains `.claude-plugin`. If your team hosts this package as a "
         "marketplace, enter its URL here instead of extracting the ZIP.",
-        "4. Adding the marketplace does not install the plugin. On the **Plugins** tab, "
+        "5. Adding the marketplace does not install the plugin. On the **Plugins** tab, "
         f"search for {name}, click **Install** next to it under **Available**, then choose "
         "**Install for you** to use it in all your projects.",
-        "5. If a form asks for values, fill it in. For Authorization, enter only the token, "
+        "6. If a form asks for values, fill it in. For Authorization, enter only the token, "
         "without `Bearer`. To change values later, use **Configure options** (the gear icon) "
         "on the plugin's row.",
-        "6. Start a new chat. If the skills or MCP tools are missing, run "
+        "7. Start a new chat. If the skills or MCP tools are missing, run "
         "**Developer: Reload Window** from the Command Palette.",
-        "7. To update, replace the files in the same folder and click the refresh icon on the "
+        "8. To update, replace the files in the same folder and click the refresh icon on the "
         "**Marketplaces** tab. If the old version remains, uninstall the plugin and install "
         "it again.",
     ]

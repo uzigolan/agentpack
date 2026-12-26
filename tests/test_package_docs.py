@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import re
 import zipfile
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from agentpack.cli import app
@@ -79,7 +81,7 @@ def test_target_install_writes_guides_from_package_files_only(tmp_path: Path):
     assert "<h2>GitHub Copilot CLI</h2>" in html
     assert "<h2>GitHub Copilot App (UI)</h2>" in html
     assert "search for <code>demo-cli</code> and check that it stays on" in html
-    assert 'href="ghapp://plugins/install?source=demo-cli%40demo-cli"' in html
+    assert html.count("ghapp://plugins/install?source=demo-cli%40demo-cli") == 1
     assert "ghapp://plugins/install?source=demo-cli%40demo-cli" in markdown
     assert "Start-Process" not in markdown + html
     assert "copilot plugin update demo-cli" in html
@@ -145,9 +147,9 @@ def test_copilot_app_guide_turns_on_the_mcp_server_only_when_there_is_one(tmp_pa
         if servers:
             assert "search for `demo-server`, and turn it on" in md_text
             assert "search for <code>demo-server</code>, and turn it on" in html_text
-            assert "10. Start a new chat." in md_text
+            assert "11. Start a new chat." in md_text
         else:
-            assert "9. Start a new chat." in md_text
+            assert "10. Start a new chat." in md_text
 
 
 def test_package_only_guides_include_platform_token_setup(package, tmp_path):
@@ -217,3 +219,72 @@ def test_earlier_claude_target_names_still_build(package, tmp_path):
         assert (build_root / target / plugin).read_text() == expected
     _, _, artifacts = write_guides(tmp_path / "dist" / "packages")
     assert [item.target for item in artifacts] == ["Claude Code"] * 3
+
+
+ALL_TARGETS = {
+    "windows": [
+        "claude-desktop-win", "claude-cli-and-ide-ext-win", "copilot-win", "copilot-cli-win",
+        "codex-win", "pi-win",
+    ],
+    "linux": ["claude-cli-and-ide-ext-linux", "copilot-cli-linux", "codex-cli-linux", "pi-linux"],
+}
+CLI_INSTALLERS = {
+    "windows": [
+        "claude.ai/install.ps1", "winget install GitHub.Copilot",
+        "chatgpt.com/codex/install.ps1", "pi.dev/install.ps1",
+    ],
+    "linux": [
+        "claude.ai/install.sh", "gh.io/copilot-install", "chatgpt.com/codex/install.sh",
+        "pi.dev/install.sh",
+    ],
+}
+FIRST = "If it is not installed yet, install"
+
+
+def _numbers(lines: list[str]) -> list[int]:
+    return [int(m[1]) for line in lines if (m := re.match(r"(\d+)\. ", line))]
+
+
+@pytest.mark.parametrize("platform", ["windows", "linux"])
+@pytest.mark.parametrize("transport", ["http", "stdio"])
+def test_every_client_section_starts_with_installing_the_client(
+    package, tmp_path, platform, transport
+):
+    package.mcp_servers = [s for s in package.mcp_servers if s.transport.value == transport]
+    assert package.mcp_servers
+    output = tmp_path / "dist"
+    summary = build(package, targets=ALL_TARGETS[platform], output_dir=output, archive=True)
+    assert summary.ok
+    markdown, html, _ = write_guides(output / "packages")
+    text = markdown.read_text(encoding="utf-8")
+    page = html.read_text(encoding="utf-8")
+
+    sections = 0
+    for section in re.split(r"^#{2,3} ", text, flags=re.M)[1:]:
+        lines = section.splitlines()
+        numbers = _numbers(lines)
+        if not numbers or lines[0] == "Verify":
+            continue
+        sections += 1
+        first = next(line for line in lines if line.startswith("1. "))
+        assert FIRST in first, lines[0]
+        assert numbers == list(range(1, len(numbers) + 1)), lines[0]
+    lists = re.findall(r"<ol>(<li>.*?</li>)", page, flags=re.S)
+    assert sum(FIRST in item for item in lists) == sections == len(lists) - 1
+
+    other = "linux" if platform == "windows" else "windows"
+    for command in CLI_INSTALLERS[platform]:
+        assert text.count(command) == 1 and page.count(command) == 1
+    assert not any(command in text + page for command in CLI_INSTALLERS[other])
+
+    for target in ALL_TARGETS[platform]:
+        readme = (output / "build" / target / "README.md").read_text(encoding="utf-8")
+        install = readme.split("## Install", 1)[1].lstrip().split("\n\n", 1)[1]
+        assert re.match(r"(1\. |\*\*Step 1\.\*\* )\*\*" + FIRST, install), target
+
+
+def test_universal_archive_has_no_client_step(package, tmp_path):
+    output = tmp_path / "dist"
+    build(package, targets=["universal"], output_dir=output)
+    readme = output / "build" / "universal" / "README.md"
+    assert FIRST not in readme.read_text(encoding="utf-8")

@@ -29,6 +29,9 @@ CLI; see [docs/manifest.md](docs/manifest.md).
   a local Pi package with skills, prompt templates and MCP servers, installed
   with `pi install <folder>`. Requires Pi 0.99.0 or newer. The platform targets
   are part of the default `agentpack package` set.
+- Step 1 of every client section in the install guides and package READMEs is
+  installing the client itself when it is missing: desktop apps, VS Code
+  extensions and CLIs. The Codex guide now includes the CLI commands.
 - Claude Code install guides now cover the VS Code extension: installing from the
   extracted ZIP folder, or from a marketplace URL, without the Claude Code CLI.
 - The Claude Code targets are now `claude-cli-and-ide-ext`,

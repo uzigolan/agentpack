@@ -11,6 +11,7 @@ import zipfile
 from abc import ABC, abstractmethod
 from pathlib import Path
 
+from agentpack.adapters.client_setup import with_client_step_for_target
 from agentpack.core.diagnostics import Diagnostics
 from agentpack.core.fsutil import copy_tree, write_text
 from agentpack.models.package import (
@@ -232,7 +233,7 @@ class TargetAdapter(ABC):
             "import mechanism. Nothing is copied into the client's configuration "
             "directories by hand, and skills are never installed one by one.",
             "",
-            *self.install_steps(package),
+            *with_client_step_for_target(self.name, self.install_steps(package)),
             "",
             "## Required values",
             "",
