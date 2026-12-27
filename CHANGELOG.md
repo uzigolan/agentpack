@@ -10,6 +10,8 @@ CLI; see [docs/manifest.md](docs/manifest.md).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
 ### Fixed
 
 - Files whose full path exceeds the 260-character Windows limit during a build
@@ -123,5 +125,6 @@ First working release.
 - Adapter registry with an `agentpack.targets` entry-point group for
   third-party adapters.
 
-[Unreleased]: https://github.com/uzigolan/agentpack/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/uzigolan/agentpack/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/uzigolan/agentpack/releases/tag/v0.2.0
 [0.1.0]: https://github.com/uzigolan/agentpack/releases/tag/v0.1.0
