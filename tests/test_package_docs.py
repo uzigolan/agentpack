@@ -101,24 +101,42 @@ def test_target_install_writes_guides_from_package_files_only(tmp_path: Path):
     assert "Source" in html
 
 
-def test_vscode_copilot_guide_lists_http_and_stdio_archives(tmp_path: Path):
+def test_copilot_ide_guides_list_http_and_stdio_archives(tmp_path: Path):
     packages = tmp_path / "packages"
     packages.mkdir()
     archives = [
-        "copilot-win-stdio-1.0.0.zip",
-        "copilot-win-http-127.0.0.1-1.0.0.zip",
+        "copilot-win-stdio-0.37.1.zip",
+        "copilot-win-http-127.0.0.1-0.37.1.zip",
     ]
-    for name in archives:
+    cli_archive = "copilot-cli-win-stdio-0.37.1.zip"
+    for name in (*archives, cli_archive):
         _zip(packages / name, "plugin.json", {"name": "demo"})
 
     markdown, html, _ = write_guides(packages)
-    for path in (markdown, html):
-        text = path.read_text(encoding="utf-8")
-        for name in archives:
-            assert text.count(name) == 2
-        assert "Chat: Install Plugin from Source" in text
-        assert "Do not add the folder as a marketplace" in text
-        assert "Developer: Reload Window" in text
+    md_text = markdown.read_text(encoding="utf-8")
+    html_text = html.read_text(encoding="utf-8")
+    heading = "IntelliJ IDEA GitHub Copilot extension"
+    md_vscode, md_intellij = md_text.split("\n## VS Code GitHub Copilot extension\n", 1)[1].split(
+        f"\n## {heading}\n", 1
+    )
+    md_intellij = md_intellij.split("\n## ", 1)[0]
+    html_vscode = html_text.split("<h2>VS Code GitHub Copilot extension</h2>", 1)[1].split(
+        "</section>", 1
+    )[0]
+    html_intellij = html_text.split(f"<h2>{heading}</h2>", 1)[1].split("</section>", 1)[0]
+    for section in (md_vscode, html_vscode):
+        assert all(name in section for name in archives)
+        assert "Chat: Install Plugin from Source" in section
+        assert "Do not add the folder as a marketplace" in section
+        assert "Developer: Reload Window" in section
+    for section in (md_intellij, html_intellij):
+        assert all(name in section for name in archives)
+        assert cli_archive not in section
+        assert "Copilot Chat → Customizations → Plugins → Install from Source" in section
+        assert "file:///C:/Plugins/copilot-win-stdio-0.37.1" in section
+        assert "%20" in section
+    assert r"replace every backslash (`\`) with a forward slash (`/`)" in md_intellij
+    assert r"replace every backslash (<code>\</code>) with a forward slash" in html_intellij
 
 
 def test_docs_command_updates_guides(tmp_path: Path):

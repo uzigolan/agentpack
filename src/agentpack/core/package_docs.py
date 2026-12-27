@@ -7,7 +7,7 @@ import re
 import zipfile
 from dataclasses import dataclass
 from html import escape
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from agentpack.adapters.base import environment_setup_steps
 from agentpack.adapters.claude_code import vscode_section, vscode_steps
@@ -124,7 +124,7 @@ def scan(packages_dir: Path) -> list[PackageArtifact]:
         elif path.is_file() and _has_name_part(name, "copilot") and name.endswith(".zip"):
             manifest = _zip_json(path, "plugin.json")
             artifacts.append(
-                PackageArtifact(path, "VS Code GitHub Copilot", "plugin", manifest.get("name"))
+                PackageArtifact(path, "GitHub Copilot", "plugin", manifest.get("name"))
             )
         elif path.is_file() and _has_name_part(name, "codex") and name.endswith(".zip"):
             plugin, marketplace = _plugin_identity(path, ".agents/plugins/marketplace.json")
@@ -188,6 +188,25 @@ def _copilot_vscode_steps(artifacts: list[PackageArtifact]) -> list[str]:
         "Do not add the folder as a marketplace.",
         "Run **Developer: Reload Window**, then start a new Copilot chat and verify "
         "the plugin's skills and MCP tools.",
+    ]
+
+
+def _copilot_intellij_steps(artifacts: list[PackageArtifact]) -> list[str]:
+    archives = ", ".join(f"`{item.path.name}`" for item in artifacts)
+    example = next(
+        (item for item in artifacts if _has_name_part(item.path.name.lower(), "stdio")),
+        artifacts[0],
+    )
+    uri = PureWindowsPath(r"C:\Plugins", example.path.stem).as_uri()
+    return [
+        client_setup_text("copilot-intellij"),
+        f"Extract the package you want to install: {archives}. "
+        "Use the extracted folder containing `plugin.json`, not the ZIP or the file itself.",
+        "Open **Copilot Chat → Customizations → Plugins → Install from Source**.",
+        f"Paste the extracted folder's `file:///` URL and install. On Windows, for example: "
+        f"`{uri}`. If you copied a Windows folder path, replace every backslash (`\\`) "
+        "with a forward slash (`/`) and encode spaces as `%20`.",
+        "Start a new Copilot chat in **Agent** mode and verify the plugin's skills and MCP tools.",
     ]
 
 
@@ -292,6 +311,13 @@ def render_markdown(artifacts: list[PackageArtifact]) -> str:
             *(
                 f"{number}. {step}"
                 for number, step in enumerate(_copilot_vscode_steps(copilot), start=1)
+            ),
+            "",
+            "## IntelliJ IDEA GitHub Copilot extension",
+            "",
+            *(
+                f"{number}. {step}"
+                for number, step in enumerate(_copilot_intellij_steps(copilot), start=1)
             ),
         ]
 
@@ -580,6 +606,11 @@ def render_html(artifacts: list[PackageArtifact]) -> str:
         sections.append(
             "<section><h2>VS Code GitHub Copilot extension</h2><ol>"
             + "".join(f"<li>{inline_html(step)}</li>" for step in _copilot_vscode_steps(copilot))
+            + "</ol></section>"
+        )
+        sections.append(
+            "<section><h2>IntelliJ IDEA GitHub Copilot extension</h2><ol>"
+            + "".join(f"<li>{inline_html(step)}</li>" for step in _copilot_intellij_steps(copilot))
             + "</ol></section>"
         )
 

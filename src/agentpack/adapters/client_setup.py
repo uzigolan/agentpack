@@ -76,6 +76,11 @@ _CLIENTS = {
         "Download VS Code from https://code.visualstudio.com/download and open it. To set up "
         "Copilot, click **Sign In** in the title bar and sign in with GitHub.",
     ),
+    "copilot-intellij": Client(
+        "GitHub Copilot in IntelliJ IDEA",
+        "In IntelliJ IDEA, open **Settings → Plugins → Marketplace**, install "
+        "**GitHub Copilot**, and sign in with GitHub.",
+    ),
     # https://docs.github.com/en/copilot/get-started/quickstart-copilot-app
     "copilot-app": Client(
         "the GitHub Copilot App",

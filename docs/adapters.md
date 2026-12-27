@@ -146,6 +146,14 @@ The manifest explicitly links `.mcp.json`, so VS Code discovers both skills and
 MCPs when the plugin is enabled. A secret `Authorization` input asks for the
 token only; the generated configuration adds `Bearer ` to the HTTP header.
 
+In IntelliJ IDEA, open **Copilot Chat → Customizations → Plugins → Install
+from Source**. Paste the `file:///` URL of the extracted folder containing
+`plugin.json`. For a Windows portable stdio build, use the `copilot-win` archive
+rather than `copilot-cli-win`, for example
+`file:///C:/Plugins/copilot-win-stdio-0.37.1`. If you copied a Windows folder
+path, replace every backslash (`\`) with a forward slash (`/`) and encode
+spaces as `%20`. The same URL format applies to HTTP packages.
+
 ## copilot-intellij
 
 Same JSON dialect, different location
