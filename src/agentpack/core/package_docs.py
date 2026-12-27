@@ -374,7 +374,7 @@ def render_markdown(artifacts: list[PackageArtifact]) -> str:
         if win_item:
             app_install_link = _copilot_app_install_link(win_item)
             lines += [
-                "### GitHub Copilot App (UI)",
+                "## GitHub Copilot App (UI)",
                 "",
             ]
             start = len(lines)

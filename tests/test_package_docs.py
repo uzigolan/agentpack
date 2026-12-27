@@ -58,18 +58,22 @@ def test_target_install_writes_guides_from_package_files_only(tmp_path: Path):
     assert "Settings → Customize → Connectors" in markdown
     assert "Needs Approval" in markdown
     assert "Always allow" in markdown
-    assert "GitHub Copilot CLI" in markdown
-    assert "copilot plugin install" in markdown
-    assert "copilot plugin update demo-cli" in markdown
-    assert "$env:COPILOT_HOME" in markdown
-    assert 'export COPILOT_HOME="$HOME/.copilot-plugin-test"' in markdown
     assert "claude --plugin-dir" in markdown
-    assert "exit Copilot CLI completely" in markdown
     assert "## Claude Code (CLI and IDE extension)" in markdown
     assert "## VS Code GitHub Copilot extension" in markdown
-    assert "## GitHub Copilot CLI" in markdown
-    assert "### GitHub Copilot App (UI)" in markdown
-    assert "search for `demo-cli` and check that it stays on" in markdown
+    _, copilot_sections = markdown.split("\n## GitHub Copilot CLI\n", 1)
+    cli_steps, app_and_later = copilot_sections.split("\n## GitHub Copilot App (UI)\n", 1)
+    app_steps = app_and_later.split("\n## ", 1)[0]
+    assert "install the GitHub Copilot CLI" in cli_steps
+    assert "copilot plugin install" in cli_steps
+    assert "copilot plugin update demo-cli" in cli_steps
+    assert "$env:COPILOT_HOME" in cli_steps
+    assert 'export COPILOT_HOME="$HOME/.copilot-plugin-test"' in cli_steps
+    assert "exit Copilot CLI completely" in cli_steps
+    assert "1. **If it is not installed yet, install the GitHub Copilot App.**" in app_steps
+    assert "search for `demo-cli` and check that it stays on" in app_steps
+    assert "install the GitHub Copilot CLI" not in app_steps
+    assert "copilot plugin " not in app_steps
     assert "agentpack" not in markdown.lower()
     assert html.count("<h2>Available packages</h2>") == 1
     assert "demo-plugin@demo-marketplace" in html

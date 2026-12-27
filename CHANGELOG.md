@@ -10,6 +10,11 @@ CLI; see [docs/manifest.md](docs/manifest.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- The generated Markdown install guide puts the GitHub Copilot App and CLI in
+  separate sections, so the CLI setup does not appear to be an app prerequisite.
+
 ## [0.2.0] - 2026-12-27
 
 ### Fixed
